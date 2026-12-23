@@ -1,383 +1,195 @@
 # GeoFS Better MCDU
 
-Airbus-style **MCDU** (Multipurpose Control and Display Unit) overlay for [GeoFS](https://www.geo-fs.com/), built as a Violentmonkey / Tampermonkey userscript.
+An Airbus A320-inspired MCDU interface for GeoFS, featuring individual PNG buttons, a custom panel layout, flight-plan integrations and experimental WINCTRL / WinWing physical MCDU support.
 
-It uses the real panel layout PNG and individual transparent button assets from this repository — not CSS-drawn keys.
-
-**Repository:** https://github.com/bruh0000-sad2/GeoFS-Better-MCDU  
-
-**Current script version:** 1.5.1
+**Version:** 1.7.1  
+**Repository:** https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
 
 ---
 
-## Table of contents
+## Features
 
-1. [Requirements](#requirements)
-2. [Installation](#installation)
-3. [Opening the MCDU](#opening-the-mcdu)
-4. [Panel controls](#panel-controls)
-5. [How the MCDU works (basics)](#how-the-mcdu-works-basics)
-6. [Pages](#pages)
-7. [Importing routes](#importing-routes)
-8. [ATC COMM & Flight Radar](#atc-comm--flight-radar)
-9. [Takeoff speeds (V1 / VR / V2)](#takeoff-speeds-v1--vr--v2)
-10. [Optional companions](#optional-companions)
-11. [Assets](#assets)
-12. [Troubleshooting](#troubleshooting)
-13. [Credits](#credits)
-
----
+- Airbus A320-inspired MCDU interface.
+- Individual transparent PNG button assets.
+- Custom movable and resizable MCDU panel.
+- Scratchpad and Line Select Keys (LSKs).
+- SimBrief flight-plan importing.
+- GeoFS native flight-plan importing.
+- Random Jobs integration.
+- Flight Radar Receiver integration.
+- Takeoff speeds (V1, VR and V2).
+- Takeoff Callouts integration.
+- Experimental WINCTRL / WinWing physical MCDU display output.
 
 ## Requirements
 
-- A desktop browser (Chrome, Firefox, Edge, etc.)
-- [Violentmonkey](https://violentmonkey.github.io/) (recommended) or Tampermonkey
-- GeoFS open at `https://www.geo-fs.com/geofs.php` (or the same path on a GeoFS mirror)
-
-**Optional (for full features):**
-
-| Addon / service | What you get |
-|-----------------|--------------|
-| [Random Jobs](https://github.com/bruh0000-sad2/GeoFS/tree/master/randomJobs) | Import active job origin / destination / flight number into INIT |
-| [SimBrief](https://www.simbrief.com/) account | Import latest OFP into INIT / F-PLN **and** push legs into the native GeoFS flight plan |
-| Native GeoFS flight plan | Import waypoints already loaded in NAV → Flight plan |
-| [GeoFS Flight Radar](https://github.com/seabus0316/GeoFS-flightradar) (SeaBus) | ATC COMM pushes callsign / DEP / ARR / squawk for live radar reporting |
-| [Takeoff Callouts](https://github.com/bruh0000-sad2/GeoFS-Takeoff-Callouts) | Audio V1 / ROTATE / V2 from speeds entered on PERF |
-
----
+- GeoFS running in a desktop browser.
+- Violentmonkey or Tampermonkey.
+- Internet connection for remote image assets.
+- Chrome or Edge for experimental WebHID hardware support.
 
 ## Installation
 
-### Option A — Install from GitHub
+### Install from GitHub
 
-1. Open the raw userscript URL:
-   ```
-   https://raw.githubusercontent.com/bruh0000-sad2/GeoFS-Better-MCDU/main/GeoFS-Better-MCDU.user.js
-   ```
-2. Violentmonkey / Tampermonkey should prompt **Install**.
-3. Confirm install, then reload GeoFS.
+Open the raw userscript:
 
-### Option B — Manual install
+https://raw.githubusercontent.com/bruh0000-sad2/GeoFS-Better-MCDU/main/GeoFS-Better-MCDU-v1.7.1.user.js
 
-1. Open Violentmonkey → **+** (new script).
-2. Delete the template.
-3. Paste the full contents of `GeoFS-Better-MCDU.user.js`.
-4. Save.
-5. Reload GeoFS.
+1. Install using Violentmonkey or Tampermonkey.
+2. Confirm the installation.
+3. Open GeoFS.
+4. Reload the page.
 
-> **Important:** Layout and buttons load from GitHub raw URLs. You need network access to `raw.githubusercontent.com` while flying.
+### Manual installation
 
----
+1. Open Violentmonkey.
+2. Select Create New Script.
+3. Remove the default template.
+4. Paste the complete userscript.
+5. Save the script.
+6. Reload GeoFS.
 
 ## Opening the MCDU
 
-1. Load into a flight in GeoFS.
-2. Look at the **bottom toolbar** (same bar as NAV, chat, etc.).
-3. Click the small button labelled **GeoFS FMC/MCDU**.
+After GeoFS loads, use the **GeoFS FMC/MCDU** toolbar button to open the interface.
 
-The MCDU panel opens over the sim. Click the toolbar button again (or the **✕** on the panel) to close it.
+The panel can be moved and resized. Use the close button to hide it.
 
----
+## MCDU Interface
 
-## Panel controls
+The interface is designed around an Airbus-style MCDU layout.
 
-| Action | How |
-|--------|-----|
-| **Move** | Drag anywhere on the bezel or screen (not on keys) |
-| **Resize** | Drag the **bottom-right corner** grip |
-| **Close** | Toolbar button or **✕** top-right |
-| **Keys** | Click the PNG keys (real images, not CSS shapes) |
-| **Keyboard** | With the panel open, letters/numbers can feed the scratchpad (when focus is not in another text field) |
+### Controls
 
-Display style is inspired by an A320 MCDU: dark screen, white titles, green data, cyan for pilot entries, amber for messages / special actions.
+| Control | Function |
+|---|---|
+| LSK 1L–6L | Left line-select keys |
+| LSK 1R–6R | Right line-select keys |
+| Scratchpad | Text and data entry |
+| CLR | Clear scratchpad |
+| DIR | Direct-to page |
+| PROG | Progress page |
+| PERF | Performance page |
+| INIT | Initialization page |
+| DATA | Data page |
+| F-PLN | Flight-plan page |
+| RAD NAV | Radio navigation |
+| FUEL PRED | Fuel prediction |
+| SEC F-PLN | Secondary flight plan |
+| ATC COMM | ATC communication |
+| MCDU MENU | Main menu |
 
----
+## INIT Page
 
-## How the MCDU works (basics)
+The INIT page contains:
 
-This is a **simplified Airbus-style** flow, not a full FMGC.
+| Field | Description |
+|---|---|
+| FROM/TO | Departure and destination airports |
+| FLT NBR | Flight number |
+| COST INDEX | Cost index |
+| CRZ FL | Cruise flight level |
 
-1. **Scratchpad** — bottom line of the screen. Type with the keypad (or keyboard).
-2. **Line Select Keys (LSKs)** — six keys on the left (1L–6L) and six on the right (1R–6R).
-3. **Enter data** — type a value in the scratchpad, then press the LSK next to the field you want to fill.
-4. **CLR** — clears the last character; with an empty pad it shows `CLR` (Airbus-like). Messages clear on CLR as well.
-5. **Page keys** — DIR, PROG, PERF, INIT, DATA, F-PLN, RAD NAV, FUEL PRED, SEC F-PLN, ATC COMM, MCDU MENU, AIRPORT.
+### Import options
 
-Cyan text usually means **you can enter or select** that field.
+- **RJ JOB:** Import an active Random Jobs flight.
+- **SIMBRIEF:** Import the latest SimBrief OFP.
+- **GEOFS FP:** Import the native GeoFS flight plan.
 
----
+## F-PLN Page
 
-## Pages
+Displays the imported flight route and available waypoint information.
 
-### MCDU MENU
+Supported sources:
 
-Entry page. Use **1L** to open **INIT**.
+- SimBrief
+- GeoFS native flight plan
+- Random Jobs, when supported by the available integration
 
-### INIT
+## PERF Page
 
-Main preflight page.
+The takeoff performance section supports:
 
-| Line | Meaning |
-|------|---------|
-| **FROM/TO** (1R) | Origin / destination ICAOs (e.g. type `EGLL/LFPG` → 1R) |
-| **FLT NBR** (3L) | Flight number |
-| **COST INDEX** (4R) | Cost index (manual) |
-| **CRZ FL** (5R) | Cruise flight level |
-| **4L `<RJ JOB`** | Import active **Random Jobs** flight |
-| **5L `<SIMBRIEF`** | Import latest **SimBrief** OFP (also pushes waypoints into GeoFS FP) |
-| **6L `<GEOFS FP`** | Import native **GeoFS** flight plan into the MCDU |
+| Field | Description |
+|---|---|
+| V1 | Decision speed |
+| VR | Rotation speed |
+| V2 | Takeoff safety speed |
 
-### F-PLN
+Enter a speed using the scratchpad and select the corresponding LSK.
 
-Shows up to six legs at a time from the loaded route (GeoFS / SimBrief / Random Jobs). Use the slew keys to scroll.
+These values can be shared with the GeoFS Takeoff Callouts companion userscript.
 
-### PERF (TAKE OFF)
+## DATA Page
 
-Enter takeoff speeds:
+The DATA page provides access to available integrations and import functions.
 
-| LSK | Speed |
-|-----|--------|
-| **1L** | **V1** |
-| **2L** | **VR** (rotate) |
-| **3L** | **V2** |
+| Option | Function |
+|---|---|
+| Random Jobs | Import job information |
+| SimBrief | Import OFP information |
+| GeoFS Flight Plan | Import native route |
+| SimBrief Username | Configure account username |
 
-**Example:** type `135` → press **1L** → V1 = 135.  
-**CLR** on that LSK clears the speed.
+## Random Jobs Integration
 
-Values are published for the optional Takeoff Callouts script (see below).
+The MCDU can read available Random Jobs information.
 
-### DATA
+To use:
 
-Import and status page:
+1. Install the compatible Random Jobs script.
+2. Start or accept a job.
+3. Open INIT.
+4. Select the Random Jobs import option.
 
-| Key | Action |
-|-----|--------|
-| **2L** | Import Random Jobs |
-| **2R** | Import SimBrief |
-| **3L** | Import GeoFS flight plan |
-| **3R** | Set SimBrief username (type name in scratchpad first) |
-| **6L** | Return to MCDU MENU |
+The MCDU attempts to populate the relevant flight information.
 
-Shows current SimBrief user, flight-plan source, and leg count.
+## SimBrief Integration
 
-### ATC COMM
+The MCDU supports importing flight information from SimBrief.
 
-Links to **GeoFS Flight Radar** (SeaBus). See [ATC COMM & Flight Radar](#atc-comm--flight-radar).
+1. Generate an OFP on SimBrief.
+2. Configure your SimBrief username.
+3. Open INIT or DATA.
+4. Select the SimBrief import option.
 
-### Other pages
+The script attempts to retrieve:
 
-**PROG**, **DIR**, **RAD NAV**, **FUEL PRED**, **SEC F-PLN**, **AIRPORT** are present as basic / placeholder Airbus-style pages for layout and navigation practice. They are not a full systems simulation.
+- Departure airport
+- Arrival airport
+- Flight number
+- Cruise level
+- Route information
 
----
+## GeoFS Flight Plan Integration
 
-## Importing routes
+The MCDU can import waypoints from the native GeoFS flight plan.
 
-### 1. Random Jobs
+1. Load a flight plan in GeoFS.
+2. Open the MCDU.
+3. Select the GeoFS flight-plan import option.
 
-1. Install Random Jobs and accept/start a job so `geofs.randomJobs` has a **current flight**.
-2. Open MCDU → **INIT**.
-3. Press **4L** (`<RJ JOB`).
+The script attempts to display the imported route on the F-PLN page.
 
-The MCDU fills **FROM/TO** and **flight number**, and tries to build a simple plan via `generateFlightPlan` into the native GeoFS flight plan when available.
+## ATC COMM and Flight Radar
 
-### 2. SimBrief
+The ATC COMM page is designed to communicate with the GeoFS Flight Radar Receiver.
 
-1. Generate a flight on [SimBrief](https://www.simbrief.com/) (the **latest** OFP is fetched).
-2. On **DATA**, type your SimBrief **username** → **3R** (`SET SB USER>`),  
-   **or** type the username on **INIT** and press **5L**.
-3. Press **5L** on INIT (or **2R** on DATA) to load.
+Supported information includes:
 
-**What happens:**
+- Callsign
+- Departure airport
+- Arrival airport
+- Squawk code
 
-- MCDU fills origin, destination, flight number, cruise level, and **F-PLN** legs from `navlog.fix`.
-- Legs are pushed into the **native GeoFS flight plan** using the same method as the community SimBrief FMC import (`waypointArray` + `refreshWaypoints`).
-- Flight Radar fields (DEP / ARR / FLT) are **prefilled** (you still confirm on ATC COMM).
+The receiver must be installed and available for the integration to work.
 
-Console on success looks like:
+## Takeoff Callouts Integration
 
-```text
-[MCDU] SimBrief navlog fixes: 40 usable wps: 40
-[MCDU] GeoFS FP now has 40 waypoints (pushed 40)
-```
+The MCDU shares V1, VR and V2 values with the companion Takeoff Callouts userscript.
 
-> Tip: Open **NAV → Flight plan** once after loading so GeoFS initializes the FP UI.
-
-### 3. Native GeoFS flight plan
-
-1. Load a plan in GeoFS (**NAV** → Flight plan — file, paste, or stock tools).
-2. MCDU → **INIT** → **6L** (`<GEOFS FP`), or **DATA** → **3L**.
-
-Waypoints are copied from `geofs.flightPlan.waypointArray` into the MCDU **F-PLN** page.
-
----
-
-## ATC COMM & Flight Radar
-
-Works with [SeaBus GeoFS-flightradar](https://github.com/seabus0316/GeoFS-flightradar) (receiver userscript).
-
-Compatible with SeaBus **GeoFS-flightradar receiver v1.9.7+** (loads `userscript.js` + `radarthing.js` from GitHub).
-
-`window.geofsFlightInfo` fields used:
-
-| Field | Role |
-|-------|------|
-| `departure` / `arrival` | Required for `confirmed` (SeaBus Save logic) |
-| `flightNo` | Required by **radarthing** endpoint to send positions |
-| `squawk` | Optional |
-| `confirmed` | Set `true` when DEP+ARR are present |
-
-If WebSocket fails, the receiver’s **cannot connect?** button can switch to one-shot **HTTP** mode for the next reload.
-
-### ATC COMM page
-
-| Line / key | Action |
-|------------|--------|
-| **STATUS** | `RADAR NOT LOADED` / `STANDBY` / `NOT CONFIRMED` / `LINKED / XMIT` |
-| **FROM/TO · FLT NBR** | Shown from MCDU or radar |
-| **SQUAWK** | Type code → **3L** (or **1L**) |
-| **4L `<PUSH TO RADAR`** | Write DEP/ARR/FLT/SQUAWK and set `confirmed` |
-| **4R `FETCH FP>`** | Set FROM/TO from first/last GeoFS FP waypoints |
-| **3R `OPEN ATC>`** | Opens the ATC screen (https://geofs-flightradar.duckdns.org/) |
-| **6L** | Back to MCDU MENU |
-
-### Typical flow
-
-1. Install the Flight Radar **receiver** userscript and reload GeoFS.
-2. Load route (SimBrief / RJ / manual INIT).
-3. Open **ATC COMM**.
-4. Set squawk if needed (optional).
-5. Press **4L** until status shows **LINKED / XMIT** (needs DEP + ARR + flight number).
-6. If the radar UI shows connection problems, use its **cannot connect?** → HTTP mode (one reload), then push again.
-
-Console:
-
-```text
-[MCDU] FlightRadar info → { departure, arrival, flightNo, squawk, confirmed: true, radarLoaded: true }
-```
-
-API for other scripts:
+Shared data:
 
 ```js
-geofsMcdu.pushToFlightRadar({ departure, arrival, flightNo, squawk })
-geofsMcdu.getFlightRadarInfo()
-```
-
----
-
-## Takeoff speeds (V1 / VR / V2)
-
-1. Open **PERF**.
-2. Enter speeds with the keypad and LSKs **1L / 2L / 3L**.
-3. The script publishes:
-
-```js
-window.GeoFSTakeoffSpeeds = {
-  v1: number | null,
-  rotate: number | null,  // VR
-  vr: number | null,
-  v2: number | null,
-  source: "GeoFS-Better-MCDU",
-  updatedAt: timestamp
-};
-```
-
-Also:
-
-```js
-geofsMcdu.getTakeoffSpeeds()
-geofsMcdu.setTakeoffSpeeds(v1, vr, v2)
-```
-
----
-
-## Optional companions
-
-### Takeoff Callouts
-
-- Repo: https://github.com/bruh0000-sad2/GeoFS-Takeoff-Callouts  
-- If V1/VR/V2 are set on PERF, they override the jet/turboprop/prop profile defaults.
-- Press **K** in GeoFS to open the callouts panel (per that script).
-
-### Flight Radar
-
-- Repo: https://github.com/seabus0316/GeoFS-flightradar  
-- Install the **receiver** userscript; it loads the latest reporter from GitHub.
-- Press **W** in GeoFS to show/hide the Flight Radar flight-info UI (per that script).
-- Use MCDU **ATC COMM** to push the same data without typing in that UI.
-
----
-
-## Assets
-
-Layout and buttons live under:
-
-```text
-FMC_individual_buttons_and_layout/
-  layout_with_screen_bezel_no_display.png
-  buttons/          ← individual transparent PNGs (LSKs, keypad, page keys, …)
-```
-
-Raw base URL used by the script:
-
-```text
-https://raw.githubusercontent.com/bruh0000-sad2/GeoFS-Better-MCDU/main/FMC_individual_buttons_and_layout/
-```
-
-Do not replace these with CSS-drawn keys if you want the panel to match the art.
-
----
-
-## Troubleshooting
-
-| Problem | What to try |
-|---------|-------------|
-| No toolbar button | Confirm the script is enabled and the page URL matches `geofs.php`. Reload once GeoFS fully loads. |
-| Blank / missing keys | Check that GitHub raw assets load (network / ad-block). Open the browser console for image errors. |
-| Random Jobs **NO ACTIVE JOB** | Accept a job in the Random Jobs UI first; check `geofs.randomJobs?.flight?.getCurrent()` in the console. |
-| SimBrief **SB FAIL** / empty route | Username wrong, no recent OFP, or network blocked. Generate a plan on SimBrief, then retry. |
-| SimBrief OK in MCDU but no GeoFS map legs | Open **NAV → Flight plan** once, then re-import. Console should show `GeoFS FP now has N waypoints`. |
-| GeoFS FP empty on **6L** | Load a plan in the stock NAV flight-plan panel first. |
-| ATC **RADAR NOT LOADED** | Install/enable the Flight Radar receiver userscript and reload. |
-| ATC **NEED DEP/ARR** | Fill FROM and TO on INIT (or ATC), then **4L**. |
-| ATC **OK DEP/ARR — SET FLT** | Set flight number (INIT 3L or ATC 2R), then **4L** again. |
-| Flight Radar WS fails | Use receiver **cannot connect?** → HTTP mode, reload once. |
-| Buttons look white | Use the latest script (keys are transparent `<div>` overlays). |
-| Callouts ignore V speeds | Install Takeoff Callouts v1.6+ and set speeds on **PERF** before the takeoff roll. |
-
-### Console checks
-
-```js
-// MCDU present?
-window.geofsMcdu
-
-// Random Jobs present?
-window.geofs.randomJobs
-window.geofs.randomJobs?.flight?.getCurrent()
-
-// Native flight plan?
-window.geofs.flightPlan?.waypointArray
-
-// Speeds published for callouts?
 window.GeoFSTakeoffSpeeds
-
-// Flight Radar shared object?
-window.geofsFlightInfo
-window.geofsFlightRadarConfig
-```
-
----
-
-## Credits
-
-- Panel art & button assets: **bruh0000-sad2**
-- Random Jobs integration targets the [bruh0000-sad2/GeoFS](https://github.com/bruh0000-sad2/GeoFS) fork (original Random Jobs by TurboMaximus / scitor)
-- SimBrief → GeoFS flight-plan push pattern aligned with [scitor fmcImport](https://github.com/scitor/GeoFS/blob/master/fmcImport/fmcImport.user.js)
-- Flight Radar bridge: [seabus0316/GeoFS-flightradar](https://github.com/seabus0316/GeoFS-flightradar) (`window.geofsFlightInfo`)
-- SimBrief data via the public OFP fetch API
-- GeoFS by [AeroDynamics](https://www.geo-fs.com/)
-
----
-
-## License / notes
-
-This is a community overlay for personal use in GeoFS. It is **not** an official Airbus or GeoFS product. Flight-plan, job, and radar integrations are best-effort and depend on third-party scripts and APIs being available.
