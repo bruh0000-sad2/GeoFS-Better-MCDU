@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.5.0
+// @version      1.5.1
 // @description  Airbus-style MCDU overlay for GeoFS using real PNG layout and individual button assets. Basic pages, scratchpad, and toolbar launcher.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -229,7 +229,9 @@
       try { localStorage.setItem("geofsMcduSquawk", sq); } catch (_) {}
     }
 
-    info.confirmed = Boolean(info.departure && info.arrival && info.flightNo);
+    // SeaBus userscript saveBtn: confirmed = dep && arr
+    // radarthing.js still needs flightNo to transmit to that endpoint
+    info.confirmed = Boolean(info.departure && info.arrival);
     info.isDiverted = false;
 
     // Notify radar UI / any listeners
@@ -262,7 +264,8 @@
   function flightRadarStatusLine() {
     if (!isFlightRadarLoaded()) return "RADAR NOT LOADED";
     const info = getFlightRadarInfo();
-    if (info.confirmed) return "LINKED / XMIT";
+    if (info.confirmed && info.flightNo) return "LINKED / XMIT";
+    if (info.confirmed) return "CONFIRMED NO FLT";
     if (info.departure || info.arrival || info.flightNo) return "NOT CONFIRMED";
     return "STANDBY";
   }
@@ -1378,10 +1381,12 @@
           return;
         }
         const info = pushToFlightRadar({});
-        if (info.confirmed) {
+        if (info.confirmed && info.flightNo) {
           setMessage("FR " + info.flightNo + " " + info.departure + "/" + info.arrival);
+        } else if (info.confirmed) {
+          setMessage("OK DEP/ARR — SET FLT");
         } else {
-          setMessage("NEED DEP/ARR/FLT");
+          setMessage("NEED DEP/ARR");
         }
         return;
       }
@@ -1573,7 +1578,7 @@
     if (addToolbarButton()) {
       buildPanel();
       document.addEventListener("keydown", onKeyDown, true);
-      console.log("[GeoFS Better MCDU] loaded v1.5.0 (FP + SimBrief + RandomJobs)");
+      console.log("[GeoFS Better MCDU] loaded v1.5.1 (FP + SimBrief + RandomJobs)");
       publishTakeoffSpeeds();
       window.geofsMcdu = window.geofsMcdu || {};
       window.geofsMcdu.getTakeoffSpeeds = function () {
