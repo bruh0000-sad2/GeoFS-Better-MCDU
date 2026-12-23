@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.4.2
+// @version      1.5.0
 // @description  Airbus-style MCDU overlay for GeoFS using real PNG layout and individual button assets. Basic pages, scratchpad, and toolbar launcher.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -160,6 +160,7 @@
     crzFl: "-----",
     // SimBrief
     simbriefUser: localStorage.getItem("geofsMcduSimbriefUser") || "",
+    squawk: localStorage.getItem("geofsMcduSquawk") || "2000",
     // Flight plan legs shown on F-PLN
     fpln: [
       { name: "PRESENT POS", time: "", spd: "", alt: "", lat: null, lon: null },
@@ -179,6 +180,93 @@
   function getGeofsFlightPlan() {
     return window.geofs && window.geofs.flightPlan ? window.geofs.flightPlan : null;
   }
+
+  /** SeaBus GeoFS-flightradar shared flight info object */
+  function getFlightRadarInfo() {
+    if (!window.geofsFlightInfo || typeof window.geofsFlightInfo !== "object") {
+      window.geofsFlightInfo = {
+        departure: "",
+        arrival: "",
+        originalArrival: "",
+        actualArrival: "",
+        flightNo: "",
+        squawk: "",
+        confirmed: false,
+        isDiverted: false,
+      };
+    }
+    return window.geofsFlightInfo;
+  }
+
+  function isFlightRadarLoaded() {
+    // Receiver sets config; userscript defines geofsFlightInfo after load
+    return !!(window.geofsFlightRadarConfig || window.geofsFlightInfo);
+  }
+
+  /**
+   * Push MCDU route / callsign / squawk into Flight Radar reporter.
+   * Radar only transmits when departure, arrival, flightNo are set and confirmed.
+   */
+  function pushToFlightRadar(opts) {
+    opts = opts || {};
+    const info = getFlightRadarInfo();
+    const dep = (opts.departure || state.from || "").toString().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    const arr = (opts.arrival || state.to || "").toString().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+    const flt = (opts.flightNo || state.fltNbr || "").toString().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+    let sq = (opts.squawk != null ? opts.squawk : state.squawk || "").toString().replace(/\D/g, "").slice(0, 4);
+    if (sq && sq.length < 4) sq = ("0000" + sq).slice(-4);
+
+    if (dep) info.departure = dep;
+    if (arr) {
+      info.arrival = arr;
+      if (!info.originalArrival) info.originalArrival = arr;
+      info.actualArrival = arr;
+    }
+    if (flt && flt !== "------") info.flightNo = flt;
+    if (sq) {
+      info.squawk = sq;
+      state.squawk = sq;
+      try { localStorage.setItem("geofsMcduSquawk", sq); } catch (_) {}
+    }
+
+    info.confirmed = Boolean(info.departure && info.arrival && info.flightNo);
+    info.isDiverted = false;
+
+    // Notify radar UI / any listeners
+    try {
+      window.dispatchEvent(
+        new CustomEvent("geofs-mcdu-atc", {
+          detail: {
+            departure: info.departure,
+            arrival: info.arrival,
+            flightNo: info.flightNo,
+            squawk: info.squawk,
+            confirmed: info.confirmed,
+          },
+        })
+      );
+    } catch (_) {}
+
+    console.log("[MCDU] FlightRadar info →", {
+      departure: info.departure,
+      arrival: info.arrival,
+      flightNo: info.flightNo,
+      squawk: info.squawk,
+      confirmed: info.confirmed,
+      radarLoaded: isFlightRadarLoaded(),
+    });
+
+    return info;
+  }
+
+  function flightRadarStatusLine() {
+    if (!isFlightRadarLoaded()) return "RADAR NOT LOADED";
+    const info = getFlightRadarInfo();
+    if (info.confirmed) return "LINKED / XMIT";
+    if (info.departure || info.arrival || info.flightNo) return "NOT CONFIRMED";
+    return "STANDBY";
+  }
+
 
   function setFplnFromWaypoints(wps, source) {
     state.fpln = (wps || []).map((w) => ({
@@ -300,7 +388,7 @@
     const url =
       "https://www.simbrief.com/api/xml.fetcher.php?username=" +
       encodeURIComponent(user) +
-      "&json=v2";
+      "&json=1";
 
     fetch(url, { credentials: "omit" })
       .then((r) => {
@@ -325,43 +413,70 @@
         const crz = data.general?.initial_altitude || data.general?.cruise_altitude;
         if (crz) state.crzFl = String(crz).replace(/^0+/, "") || String(crz);
 
-        const navlog = Array.isArray(data.navlog?.fix) ? data.navlog.fix : [];
-        const wps = [];
-        if (origin) {
-          wps.push({
-            ident: origin,
-            lat: parseFloat(data.origin?.pos_lat),
-            lon: parseFloat(data.origin?.pos_long),
-            alt: "",
-            spd: "",
-          });
+        const fixes = Array.isArray(data.navlog?.fix)
+          ? data.navlog.fix
+          : Array.isArray(data.navlog)
+            ? data.navlog
+            : [];
+
+        // Match scitor fmcImport: one waypoint per navlog fix
+        const wps = fixes.map((entry, idx) => {
+          const ident = entry.ident || entry.name || "FIX";
+          const lat = parseFloat(entry.pos_lat);
+          const lon = parseFloat(entry.pos_long != null ? entry.pos_long : entry.pos_lon);
+          let alt = parseInt(entry.altitude_feet, 10);
+          if (!Number.isFinite(alt)) alt = "";
+          let spd = "";
+          if (Number.isFinite(alt) && alt > 26000 && entry.mach != null) {
+            spd = "M" + entry.mach;
+          } else if (entry.ind_airspeed != null) {
+            const s = parseInt(entry.ind_airspeed, 10);
+            if (Number.isFinite(s)) spd = s;
+          }
+          return {
+            ident: String(ident).toUpperCase(),
+            lat: lat,
+            lon: lon,
+            alt: alt,
+            spd: spd,
+            type: "FIX",
+          };
+        }).filter((w) => Number.isFinite(w.lat) && Number.isFinite(w.lon));
+
+        // Ensure origin/dest present if navlog omitted them
+        if (origin && (!wps.length || wps[0].ident !== String(origin).toUpperCase())) {
+          const olat = parseFloat(data.origin?.pos_lat);
+          const olon = parseFloat(data.origin?.pos_long != null ? data.origin.pos_long : data.origin?.pos_lon);
+          if (Number.isFinite(olat) && Number.isFinite(olon)) {
+            wps.unshift({ ident: String(origin).toUpperCase(), lat: olat, lon: olon, alt: 0, spd: "", type: "DPT" });
+          }
         }
-        navlog.forEach((fix) => {
-          const id = fix.ident || fix.name;
-          if (!id) return;
-          // skip duplicate origin
-          if (wps.length && wps[wps.length - 1].ident === id) return;
-          wps.push({
-            ident: id,
-            lat: parseFloat(fix.pos_lat),
-            lon: parseFloat(fix.pos_long),
-            alt: fix.altitude_feet || fix.altitude || "",
-            spd: fix.ind_airspeed || "",
-          });
-        });
-        if (dest && (!wps.length || wps[wps.length - 1].ident !== dest)) {
-          wps.push({
-            ident: dest,
-            lat: parseFloat(data.destination?.pos_lat),
-            lon: parseFloat(data.destination?.pos_long),
-            alt: "",
-            spd: "",
-          });
+        if (dest && (!wps.length || wps[wps.length - 1].ident !== String(dest).toUpperCase())) {
+          const dlat = parseFloat(data.destination?.pos_lat);
+          const dlon = parseFloat(data.destination?.pos_long != null ? data.destination.pos_long : data.destination?.pos_lon);
+          if (Number.isFinite(dlat) && Number.isFinite(dlon)) {
+            wps.push({ ident: String(dest).toUpperCase(), lat: dlat, lon: dlon, alt: 0, spd: "", type: "DST" });
+          }
         }
+        console.log("[MCDU] SimBrief navlog fixes:", fixes.length, "usable wps:", wps.length);
+        if (wps[0]) console.log("[MCDU] first wp", wps[0]);
+
         setFplnFromWaypoints(wps, "SimBrief");
         const n = tryPushToGeofsFlightPlan(wps);
         if (n > 0) {
           setMessage("SB " + n + " WPTS → GEOFS");
+          // Prefill Flight Radar fields (does not force confirm if incomplete)
+          try {
+            const info = getFlightRadarInfo();
+            if (state.from) info.departure = state.from;
+            if (state.to) {
+              info.arrival = state.to;
+              if (!info.originalArrival) info.originalArrival = state.to;
+              info.actualArrival = state.to;
+            }
+            if (state.fltNbr && state.fltNbr !== "------") info.flightNo = state.fltNbr;
+            if (state.squawk) info.squawk = state.squawk;
+          } catch (_e) {}
         } else {
           setMessage("SB " + (state.from || "----") + "/" + (state.to || "----") + " (NO FP PUSH)");
         }
@@ -382,57 +497,90 @@
   function tryPushToGeofsFlightPlan(wps) {
     const fp = window.geofs && window.geofs.flightPlan;
     if (!fp) {
-      console.warn("[MCDU] geofs.flightPlan not ready");
+      console.warn("[MCDU] geofs.flightPlan missing — open NAV → Flight plan once");
       return 0;
     }
     if (!Array.isArray(wps) || !wps.length) return 0;
 
+    // Build waypoints exactly like scitor/GeoFS fmcImport (proven working)
+    // https://github.com/scitor/GeoFS/blob/master/fmcImport/fmcImport.user.js
     const mapped = [];
+    let i = 0;
     for (const w of wps) {
-      const lat = Number(w.lat);
-      const lon = Number(w.lon);
+      let lat = Number(w.lat);
+      let lon = Number(w.lon);
+      // Fallback: if coords missing, skip
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
       if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+
+      // Unique micro-offset so GeoFS refreshes markers (scitor appends index digits)
+      const latStr = String(w.lat) + String(i);
+      const lonStr = String(w.lon) + String(i);
+      i++;
+      const lat2 = parseFloat(latStr);
+      const lon2 = parseFloat(lonStr);
+
       const ident = String(w.ident || w.name || "FIX").toUpperCase().slice(0, 12);
+      let alt = w.alt;
+      if (alt == null || alt === "") alt = "";
+      else {
+        const ai = parseInt(alt, 10);
+        alt = Number.isFinite(ai) ? ai : String(alt);
+      }
+      let spd = w.spd;
+      if (spd == null || spd === "") spd = "";
+      else spd = String(spd);
+
       mapped.push({
         ident: ident,
-        lat: lat + 0.000001, // tiny nudge forces GeoFS UI refresh (RJ does this)
-        lon: lon + 0.000001,
-        type: "fix",
-        alt: w.alt != null && w.alt !== "" ? String(w.alt) : "",
-        spd: w.spd != null && w.spd !== "" ? String(w.spd) : "",
+        lat: Number.isFinite(lat2) ? lat2 : lat,
+        lon: Number.isFinite(lon2) ? lon2 : lon,
+        alt: alt,
+        spd: spd,
+        type: "FIX",
       });
     }
-    if (mapped.length < 1) {
-      console.warn("[MCDU] no usable lat/lon waypoints to push");
+
+    if (!mapped.length) {
+      console.warn("[MCDU] zero usable waypoints (check lat/lon from SimBrief)");
       return 0;
     }
 
     try {
-      // Remove previous FP navaids (Random Jobs pattern)
-      if (Array.isArray(fp.waypointArray) && window.geofs.nav && typeof geofs.nav.removeNavaid === "function") {
-        fp.waypointArray.forEach((a) => {
-          if (a && a.navaid && a.navaid.fromFlightPlan && a.navaid.id != null) {
-            try { geofs.nav.removeNavaid(a.navaid.id); } catch (_e) {}
-          }
-        });
-      }
-      if (typeof fp.clear === "function") {
-        try { fp.clear(); } catch (_e) {}
-      }
-      fp.trackedWaypoint = undefined;
+      // Primary path used by scitor fmcImport for SimBrief
       fp.waypointArray = mapped;
       if (typeof fp.refreshWaypoints === "function") {
         fp.refreshWaypoints();
+      } else {
+        console.warn("[MCDU] refreshWaypoints missing");
       }
-      // Open the flight-plan panel so the user sees the legs
+
+      // Also try native import if present (GeoFS file loader / geofs-save)
+      // Native import expects an ARRAY (meatbroc); scitor patch expects a JSON string.
+      try {
+        if (typeof fp.import === "function") {
+          // Don't double-import if refresh already worked; only if array still empty
+          if (!fp.waypointArray || fp.waypointArray.length < mapped.length) {
+            fp.import(mapped);
+          }
+        }
+      } catch (e2) {
+        try {
+          fp.import(JSON.stringify(mapped));
+        } catch (e3) {
+          console.warn("[MCDU] import() fallback failed", e3);
+        }
+      }
+
       try {
         if (fp.isOpen === false && typeof fp.toggle === "function") fp.toggle();
       } catch (_e) {}
-      console.log("[MCDU] pushed", mapped.length, "waypoints to geofs.flightPlan");
-      return mapped.length;
+
+      const n = Array.isArray(fp.waypointArray) ? fp.waypointArray.length : 0;
+      console.log("[MCDU] GeoFS FP now has", n, "waypoints (pushed", mapped.length + ")");
+      return n || mapped.length;
     } catch (e) {
-      console.warn("[MCDU] push to geofs.flightPlan failed", e);
+      console.warn("[MCDU] push failed", e);
       return 0;
     }
   }
@@ -563,12 +711,29 @@
         rows[5] = { Ll: "", L: "<RETURN", Rl: "", R: "" };
         break;
 
-      case "ATC COMM":
+      case "ATC COMM": {
         title = "ATC COMM";
-        rows[0] = { Ll: "", L: "<CONNECTION", Rl: "", R: "MAX UPLINK>" };
-        rows[1] = { Ll: "", L: "<NOTIFICATION", Rl: "", R: "" };
-        rows[2] = { Ll: "", L: "<CONNECT STATUS", Rl: "", R: "" };
+        const fr = isFlightRadarLoaded() ? getFlightRadarInfo() : null;
+        const st = flightRadarStatusLine();
+        const dep = (fr && fr.departure) || state.from || "----";
+        const arr = (fr && fr.arrival) || state.to || "----";
+        const flt = (fr && fr.flightNo) || state.fltNbr || "------";
+        const sq = (fr && fr.squawk) || state.squawk || "----";
+        rows[0] = {
+          Ll: "STATUS",
+          L: st,
+          Lc: st.indexOf("XMIT") >= 0 ? "green" : st.indexOf("NOT") >= 0 ? "amber" : "cyan",
+          Rl: "RADAR",
+          R: isFlightRadarLoaded() ? "ONLINE" : "OFFLINE",
+          Rc: isFlightRadarLoaded() ? "green" : "amber",
+        };
+        rows[1] = { Ll: "FROM/TO", L: dep + "/" + arr, Lc: "cyan", Rl: "FLT NBR", R: flt, Rc: "cyan" };
+        rows[2] = { Ll: "SQUAWK", L: sq, Lc: "cyan", Rl: "", R: "OPEN ATC>" };
+        rows[3] = { Ll: "", L: "<PUSH TO RADAR", Lc: "cyan", Rl: "", R: "FETCH FP>" };
+        rows[4] = { Ll: "", L: "<SYNC MCDU→FR", Lc: "cyan", Rl: "", R: "" };
+        rows[5] = { Ll: "", L: "<RETURN", Rl: "", R: "" };
         break;
+      }
 
       case "AIRPORT":
         title = "AIRPORT";
@@ -1158,7 +1323,95 @@
       return;
     }
 
+    if (state.page === "ATC COMM") {
+      // 1L SQUAWK entry
+      if (key === "1L" || key === "3L") {
+        if (isClr) {
+          state.squawk = "2000";
+          const info = getFlightRadarInfo();
+          info.squawk = "2000";
+          state.scratchpad = "";
+          setMessage("SQUAWK 2000");
+        } else if (sp) {
+          const sq = sp.replace(/\D/g, "").slice(0, 4);
+          if (sq.length >= 1) {
+            state.squawk = ("0000" + sq).slice(-4);
+            try { localStorage.setItem("geofsMcduSquawk", state.squawk); } catch (_) {}
+            const info = getFlightRadarInfo();
+            info.squawk = state.squawk;
+            takeScratch();
+            setMessage("SQUAWK " + state.squawk);
+          } else {
+            setMessage("INVALID SQK");
+          }
+        }
+        return;
+      }
+      // 2L FROM/TO override e.g. EGLL/LFPG
+      if (key === "2L" && sp && sp.includes("/")) {
+        const parts = sp.toUpperCase().split("/");
+        if (parts[0]) state.from = parts[0].replace(/[^A-Z0-9]/g, "").slice(0, 4);
+        if (parts[1]) state.to = parts[1].replace(/[^A-Z0-9]/g, "").slice(0, 4);
+        takeScratch();
+        return;
+      }
+      // 2R FLT NBR
+      if (key === "2R") {
+        if (isClr) { state.fltNbr = "------"; state.scratchpad = ""; }
+        else if (sp) { state.fltNbr = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); takeScratch(); }
+        return;
+      }
+      // 3R open ATC screen
+      if (key === "3R") {
+        try {
+          window.open("https://geofs-flightradar.duckdns.org/", "_blank", "noopener");
+          setMessage("ATC SCREEN OPEN");
+        } catch (e) {
+          setMessage("POPUP BLOCKED");
+        }
+        return;
+      }
+      // 4L / 5L push MCDU → Flight Radar
+      if (key === "4L" || key === "5L") {
+        if (!isFlightRadarLoaded()) {
+          setMessage("INSTALL FLIGHTRADAR");
+          return;
+        }
+        const info = pushToFlightRadar({});
+        if (info.confirmed) {
+          setMessage("FR " + info.flightNo + " " + info.departure + "/" + info.arrival);
+        } else {
+          setMessage("NEED DEP/ARR/FLT");
+        }
+        return;
+      }
+      // 4R fetch from GeoFS FP first/last
+      if (key === "4R") {
+        const fp = getGeofsFlightPlan();
+        const arr = fp && Array.isArray(fp.waypointArray) ? fp.waypointArray : [];
+        if (arr.length >= 2) {
+          const a = arr[0];
+          const b = arr[arr.length - 1];
+          const dep = (a.ident || a.navaid?.ident || "").toString().toUpperCase().slice(0, 4);
+          const dst = (b.ident || b.navaid?.ident || "").toString().toUpperCase().slice(0, 4);
+          if (dep) state.from = dep;
+          if (dst) state.to = dst;
+          setMessage("FP " + (dep || "----") + "/" + (dst || "----"));
+        } else {
+          setMessage("NO GEOFS FP");
+        }
+        return;
+      }
+      if (key === "6L") {
+        state.page = "MCDU MENU";
+        state.scratchpad = "";
+        return;
+      }
+      return;
+    }
+
     if (state.page === "DATA") {
+
       if (key === "2L") { importFromRandomJobs(true); return; }
       if (key === "2R") {
         if (sp && !isClr) { importFromSimBrief(sp); takeScratch(); }
@@ -1320,7 +1573,7 @@
     if (addToolbarButton()) {
       buildPanel();
       document.addEventListener("keydown", onKeyDown, true);
-      console.log("[GeoFS Better MCDU] loaded v1.4.2 (FP + SimBrief + RandomJobs)");
+      console.log("[GeoFS Better MCDU] loaded v1.5.0 (FP + SimBrief + RandomJobs)");
       publishTakeoffSpeeds();
       window.geofsMcdu = window.geofsMcdu || {};
       window.geofsMcdu.getTakeoffSpeeds = function () {
@@ -1337,6 +1590,12 @@
         if (v2 != null) state.v2 = v2;
         publishTakeoffSpeeds();
         renderScreen();
+      };
+      window.geofsMcdu.pushToFlightRadar = function (opts) {
+        return pushToFlightRadar(opts || {});
+      };
+      window.geofsMcdu.getFlightRadarInfo = function () {
+        return getFlightRadarInfo();
       };
       return;
     }
