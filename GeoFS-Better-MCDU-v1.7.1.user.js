@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.7.1
-// @description  Airbus-style GeoFS MCDU with WINCTRL WebHID display output and raw keypad-report diagnostics.
+// @version      1.7.3
+// @description  Airbus A320-style GeoFS MCDU with a true 14-line by 24-character display grid and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
 // @supportURL   https://github.com/bruh0000-sad2/GeoFS-Better-MCDU/issues
@@ -19,30 +19,19 @@
 (function () {
   "use strict";
 
-  // ---------------------------------------------------------------------------
-  // Asset base (your GitHub raw assets)
-  // ---------------------------------------------------------------------------
   const ASSET_BASE =
     "https://raw.githubusercontent.com/bruh0000-sad2/GeoFS-Better-MCDU/main/FMC_individual_buttons_and_layout/";
   const LAYOUT_URL = ASSET_BASE + "layout_with_screen_bezel_no_display.png";
   const BTN = (name) => ASSET_BASE + "buttons/" + name;
 
-  // Layout image is 648 x 1000. Panel is scaled to this aspect ratio.
   const LAYOUT_W = 648;
   const LAYOUT_H = 1000;
 
-  // Transparent display hole in the layout (measured from the PNG)
   const SCREEN = { left: 102, top: 62, right: 544, bottom: 442 };
-  const SCREEN_W = SCREEN.right - SCREEN.left; // ~442
-  const SCREEN_H = SCREEN.bottom - SCREEN.top; // ~380
+  const SCREEN_W = SCREEN.right - SCREEN.left;
+  const SCREEN_H = SCREEN.bottom - SCREEN.top;
 
-  // ---------------------------------------------------------------------------
-  // Button layout map — EXACT pixel holes measured from
-  // layout_with_screen_bezel_no_display.png (648×1000, transparent cutouts).
-  // 74 holes ↔ 74 button assets.
-  // ---------------------------------------------------------------------------
   const BUTTONS = [
-    // --- Line Select Keys (measured holes) ---
     { id: "LSK1L", file: "LSK_left_01.png", left: 13, top: 124, w: 48, h: 36, action: "lsk", arg: "1L" },
     { id: "LSK2L", file: "LSK_left_02.png", left: 13, top: 174, w: 48, h: 36, action: "lsk", arg: "2L" },
     { id: "LSK3L", file: "LSK_left_03.png", left: 13, top: 225, w: 48, h: 36, action: "lsk", arg: "3L" },
@@ -52,12 +41,11 @@
 
     { id: "LSK1R", file: "LSK_right_01.png", left: 588, top: 124, w: 48, h: 36, action: "lsk", arg: "1R" },
     { id: "LSK2R", file: "LSK_right_02.png", left: 588, top: 174, w: 48, h: 36, action: "lsk", arg: "2R" },
-    { id: "LSK3R", file: "LSK_right_03.png", left: 588, top: 225, w: 48, h: 36, action: "lsk", arg: "3L" },
+    { id: "LSK3R", file: "LSK_right_03.png", left: 588, top: 225, w: 48, h: 36, action: "lsk", arg: "3R" },
     { id: "LSK4R", file: "LSK_right_04.png", left: 588, top: 276, w: 48, h: 36, action: "lsk", arg: "4R" },
     { id: "LSK5R", file: "LSK_right_05.png", left: 588, top: 327, w: 48, h: 36, action: "lsk", arg: "5R" },
     { id: "LSK6R", file: "LSK_right_06.png", left: 588, top: 378, w: 48, h: 36, action: "lsk", arg: "6R" },
 
-    // --- Page / function row 1 (y=486) ---
     { id: "DIR", file: "DIR.png", left: 65, top: 486, w: 69, h: 50, action: "page", arg: "DIR" },
     { id: "PROG", file: "PROG.png", left: 144, top: 486, w: 69, h: 50, action: "page", arg: "PROG" },
     { id: "PERF", file: "PERF.png", left: 223, top: 486, w: 69, h: 50, action: "page", arg: "PERF" },
@@ -66,7 +54,6 @@
     { id: "BLANK_TOP", file: "blank_top.png", left: 460, top: 486, w: 69, h: 50, action: "noop" },
     { id: "BRT", file: "BRT.png", left: 540, top: 486, w: 69, h: 50, action: "brt" },
 
-    // --- Page / function row 2 (y=541) ---
     { id: "FPLN", file: "F-PLN.png", left: 65, top: 541, w: 69, h: 48, action: "page", arg: "F-PLN" },
     { id: "RADNAV", file: "RAD_NAV.png", left: 144, top: 541, w: 69, h: 48, action: "page", arg: "RAD NAV" },
     { id: "FUELPRED", file: "FUEL_PRED.png", left: 223, top: 541, w: 69, h: 48, action: "page", arg: "FUEL PRED" },
@@ -75,7 +62,6 @@
     { id: "MCDUMENU", file: "MCDU_MENU.png", left: 460, top: 541, w: 69, h: 48, action: "page", arg: "MCDU MENU" },
     { id: "DIM", file: "DIM.png", left: 540, top: 541, w: 51, h: 49, action: "dim" },
 
-    // --- Left column: AIRPORT + blanks + arrows ---
     { id: "AIRPORT", file: "AIRPORT.png", left: 65, top: 594, w: 71, h: 48, action: "page", arg: "AIRPORT" },
     { id: "ARROW_UP", file: "arrow_up.png", left: 145, top: 594, w: 69, h: 48, action: "slew", arg: "up" },
     { id: "BLANK_LOWER", file: "blank_lower.png", left: 65, top: 647, w: 71, h: 48, action: "noop" },
@@ -83,7 +69,6 @@
     { id: "ARROW_LEFT", file: "arrow_left.png", left: 65, top: 699, w: 71, h: 49, action: "slew", arg: "left" },
     { id: "ARROW_RIGHT", file: "arrow_right.png", left: 145, top: 699, w: 70, h: 49, action: "slew", arg: "right" },
 
-    // --- Alpha keypad (5 columns, y=626…) ---
     { id: "A", file: "A.png", left: 264, top: 626, w: 48, h: 48, action: "char", arg: "A" },
     { id: "B", file: "B.png", left: 329, top: 626, w: 48, h: 48, action: "char", arg: "B" },
     { id: "C", file: "C.png", left: 394, top: 626, w: 48, h: 48, action: "char", arg: "C" },
@@ -120,7 +105,6 @@
     { id: "OVFY", file: "OVFY.png", left: 461, top: 928, w: 47, h: 50, action: "ovfy" },
     { id: "CLR", file: "CLR.png", left: 526, top: 928, w: 47, h: 50, action: "clr" },
 
-    // --- Numeric keypad (3 columns, left of alpha) ---
     { id: "7", file: "7.png", left: 76, top: 765, w: 44, h: 44, action: "char", arg: "7" },
     { id: "8", file: "8.png", left: 139, top: 765, w: 44, h: 44, action: "char", arg: "8" },
     { id: "9", file: "9.png", left: 202, top: 765, w: 44, h: 44, action: "char", arg: "9" },
@@ -138,48 +122,37 @@
     { id: "PM", file: "plus_minus.png", left: 202, top: 918, w: 44, h: 44, action: "plusminus" },
   ];
 
-  // ---------------------------------------------------------------------------
-  // MCDU state & pages (basic simulated Airbus pages)
-  // ---------------------------------------------------------------------------
+  // MCDU state and pages
   const state = {
     open: false,
     page: "MCDU MENU",
     scratchpad: "",
     message: "",
     brightness: 1.0,
-    // takeoff speeds (knots) — shared with Takeoff Callouts userscript
     v1: null,
     vr: null,
     v2: null,
-    // INIT fields
     from: "----",
     to: "----",
     altn: "----",
     fltNbr: "------",
     costIndex: "---",
     crzFl: "-----",
-
-        // INIT FUEL PRED page — editable scratchpad fields (A320-style)
     fuelPred: {
       taxi: "0.2", zfw: "---.-", zfwcg: "--.-", trip: "--.-", tripTime: "----",
       block: "--.-", reserve: "5.0", altn: "--.-", altnTime: "----",
       final: "--.-", finalTime: "0030", tripWind: "HD000", minDest: "--.-", extra: "--.-", extraTime: "----"
     },
-    // SimBrief
     simbriefUser: localStorage.getItem("geofsMcduSimbriefUser") || "",
     squawk: localStorage.getItem("geofsMcduSquawk") || "2000",
-    // Flight plan legs shown on F-PLN
     fpln: [
       { name: "PRESENT POS", time: "", spd: "", alt: "", lat: null, lon: null },
     ],
     fplnScroll: 0,
-    fplnSource: "—", // "GeoFS" | "SimBrief" | "RandomJobs" | "—"
+    fplnSource: "—",
   };
 
-
-  // ---------------------------------------------------------------------------
-  // External links: GeoFS flight plan, SimBrief, Random Jobs (bruh0000-sad2 fork)
-  // ---------------------------------------------------------------------------
+  // External links and integrations
   function getRandomJobs() {
     return window.geofs && window.geofs.randomJobs ? window.geofs.randomJobs : null;
   }
@@ -187,8 +160,6 @@
   function getGeofsFlightPlan() {
     return window.geofs && window.geofs.flightPlan ? window.geofs.flightPlan : null;
   }
-
-  /** SeaBus GeoFS-flightradar — UI lives in the page DOM; JS state may be sandboxed */
 
   function frDom() {
     return {
@@ -216,10 +187,10 @@
   }
 
   function getFlightRadarInfo() {
-    // Prefer live object if visible on this window (same context)
     if (window.geofsFlightInfo && typeof window.geofsFlightInfo === "object" && !window.geofsFlightInfo.__mcduStub) {
       return window.geofsFlightInfo;
     }
+        }
     // Reconstruct from FR DOM inputs (works across Violentmonkey sandbox)
     const d = frDom();
     const fromDom = {
@@ -339,8 +310,7 @@
       departure: dep,
       arrival: arr,
       flightNo: flt,
-
-            squawk: sq,
+      squawk: sq,
       viaDom: viaDom,
       radarLoaded: isFlightRadarLoaded(),
       hasSaveBtn: !!d.save,
@@ -400,14 +370,7 @@
     try {
       job = rj.flight.getCurrent();
     } catch (e) {
-      console.warn("[MCDU] getCurrent threw", e);
-    }
-    if (!job || (!job.orgn && !job.dest)) {
-      setMessage("NO ACTIVE JOB");
-      console.warn("[MCDU] no active RJ job", job);
-      return false;
-    }
-    if (job.orgn) state.from = String(job.orgn).toUpperCase();
+          if (job.orgn) state.from = String(job.orgn).toUpperCase();
     if (job.dest) state.to = String(job.dest).toUpperCase();
     if (job.flightno) state.fltNbr = String(job.flightno).toUpperCase().slice(0, 8);
     state.fplnSource = "RandomJobs";
@@ -520,8 +483,7 @@
           let spd = "";
           if (Number.isFinite(alt) && alt > 26000 && entry.mach != null) {
             spd = "M" + entry.mach;
-
-                      } else if (entry.ind_airspeed != null) {
+          } else if (entry.ind_airspeed != null) {
             const s = parseInt(entry.ind_airspeed, 10);
             if (Number.isFinite(s)) spd = s;
           }
@@ -601,7 +563,7 @@
     for (const w of wps) {
       let lat = Number(w.lat);
       let lon = Number(w.lon);
-      // Fallback: if coords missing, skip
+            // Fallback: if coords missing, skip
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
       if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
 
@@ -702,7 +664,7 @@
         rows[5] = { Ll: "", L: "", Rl: "", R: "RETURN>" };
         break;
 
-              case "INIT":
+      case "INIT":
         title = "INIT";
         rows[0] = { Ll: "CO RTE", L: "##########", Lc: "cyan", Rl: "FROM/TO", R: state.from + "/" + state.to, Rc: "cyan" };
         rows[1] = { Ll: "ALTN/CO RTE", L: "----------", Rl: "ALTN", R: state.altn, Rc: "cyan" };
@@ -792,16 +754,214 @@
         // INIT FUEL PRED — arranged like the Airbus A320 MCDU reference.
         title = "INIT FUEL PRED";
         const f = state.fuelPred;
-        rows[0] = { Ll: "TAXI", L: f.taxi, Lc: "cyan", Rl: "ZFW/ZFWCG", R: f.zfw + "/" + f.zfwcg, Rc: "cyan" };
-        rows[1] = { Ll: "TRIP /TIME", L: f.trip + "/" + f.tripTime, Lc: "cyan", Rl: "BLOCK", R: f.block, Rc: "cyan" };
+        rows[0] = { Ll: "TAXI", L: f.taxi, Lc: "cyan", Rl: "ZFW/ZFWCG", R: f.zfw + "/" + f.zfwcg, Rc: "amber" };
+        rows[1] = { Ll: "TRIP /TIME", L: f.trip + "/" + f.tripTime, Lc: "cyan", Rl: "BLOCK", R: f.block, Rc: "amber" };
         rows[2] = { Ll: "RTE RSV/%", L: "---/" + f.reserve, Lc: "cyan", Rl: "", R: "" };
-        rows[3] = { Ll: "ALTN /TIME", L: f.altn + "/" + f.altnTime, Lc: "cyan", Rl: "TOW/   LW", R: "---.-/---.-" };
+        rows[3] = { Ll: "ALTN /TIME", L: f.altn + "/" + f.altnTime, Lc: "cyan", Rl: "TOW/   LW", R: "---.-/---.-", Rc: "white" };
         rows[4] = { Ll: "FINAL/TIME", L: f.final + "/" + f.finalTime, Lc: "cyan", Rl: "TRIP WIND", R: f.tripWind, Rc: "cyan" };
         rows[5] = { Ll: "MIN DEST FOB", L: f.minDest, Lc: "cyan", Rl: "EXTRA/TIME", R: f.extra + "/" + f.extraTime, Rc: "cyan" };
         break;
       }
+              // Fallback: if coords missing, skip
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
 
-      case "SEC F-PLN":
+      // Unique micro-offset so GeoFS refreshes markers (scitor appends index digits)
+      const latStr = String(w.lat) + String(i);
+      const lonStr = String(w.lon) + String(i);
+      i++;
+
+      const lat2 = parseFloat(latStr);
+      const lon2 = parseFloat(lonStr);
+
+      const ident = String(w.ident || w.name || "FIX").toUpperCase().slice(0, 12);
+      let alt = w.alt;
+
+      if (alt == null || alt === "") alt = "";
+      else {
+        const ai = parseInt(alt, 10);
+        alt = Number.isFinite(ai) ? ai : String(alt);
+      }
+
+      let spd = w.spd;
+      if (spd == null || spd === "") spd = "";
+      else spd = String(spd);
+
+      mapped.push({
+        ident: ident,
+        lat: Number.isFinite(lat2) ? lat2 : lat,
+        lon: Number.isFinite(lon2) ? lon2 : lon,
+        alt: alt,
+        spd: spd,
+        type: "FIX",
+      });
+    }
+
+    if (!mapped.length) {
+      console.warn("[MCDU] zero usable waypoints (check lat/lon from SimBrief)");
+      return 0;
+    }
+
+    try {
+      fp.waypointArray = mapped;
+
+      if (typeof fp.refreshWaypoints === "function") {
+        fp.refreshWaypoints();
+      } else {
+        console.warn("[MCDU] refreshWaypoints missing");
+      }
+
+      try {
+        if (typeof fp.import === "function") {
+          if (!fp.waypointArray || fp.waypointArray.length < mapped.length) {
+            fp.import(mapped);
+          }
+        }
+      } catch (e2) {
+        try {
+          fp.import(JSON.stringify(mapped));
+        } catch (e3) {
+          console.warn("[MCDU] import() fallback failed", e3);
+        }
+      }
+
+      try {
+        if (fp.isOpen === false && typeof fp.toggle === "function") fp.toggle();
+      } catch (_e) {}
+
+      const n = Array.isArray(fp.waypointArray) ? fp.waypointArray.length : 0;
+      console.log("[MCDU] GeoFS FP now has", n, "waypoints (pushed", mapped.length + ")");
+      return n || mapped.length;
+    } catch (e) {
+      console.warn("[MCDU] push failed", e);
+      return 0;
+    }
+  }
+
+  function pad(s, n, align) {
+    s = String(s == null ? "" : s);
+    if (s.length > n) return s.slice(0, n);
+    const sp = " ".repeat(n - s.length);
+    return align === "right" ? sp + s : s + sp;
+  }
+
+  function pageLines() {
+    const blank = () => ({ L: "", R: "", Ll: "", Rl: "" });
+    const rows = [blank(), blank(), blank(), blank(), blank(), blank()];
+    let title = state.page;
+
+    switch (state.page) {
+      case "MCDU MENU":
+        title = "MCDU MENU";
+        rows[0] = { Ll: "", L: "<FMGC", Lc: "cyan", Rl: "", R: "ATS U>" };
+        rows[1] = { Ll: "", L: "<DATA LINK", Lc: "cyan", Rl: "", R: "" };
+        rows[2] = { Ll: "", L: "<AIDS", Lc: "cyan", Rl: "", R: "" };
+        rows[3] = { Ll: "", L: "<CFDS", Lc: "cyan", Rl: "", R: "" };
+        rows[5] = { Ll: "", L: "", Rl: "", R: "RETURN>" };
+        break;
+
+      case "INIT":
+        title = "INIT";
+        rows[0] = { Ll: "CO RTE", L: "##########", Lc: "cyan", Rl: "FROM/TO", R: state.from + "/" + state.to, Rc: "cyan" };
+        rows[1] = { Ll: "ALTN/CO RTE", L: "----------", Rl: "ALTN", R: state.altn, Rc: "cyan" };
+        rows[2] = { Ll: "FLT NBR", L: state.fltNbr, Lc: "cyan", Rl: "SRC", R: state.fplnSource };
+        rows[3] = { Ll: "IMPORT", L: "<RJ JOB", Lc: "cyan", Rl: "COST INDEX", R: state.costIndex, Rc: "cyan" };
+        rows[4] = { Ll: "IMPORT", L: "<SIMBRIEF", Lc: "cyan", Rl: "CRZ FL", R: state.crzFl, Rc: "cyan" };
+        rows[5] = { Ll: "IMPORT", L: "<GEOFS FP", Lc: "cyan", Rl: "ALIGN IRS", R: "ALIGN IRS*", Rc: "amber" };
+        break;
+
+      case "F-PLN":
+        title = "FROM " + (state.from || "----");
+        {
+          if (state.fplnSource === "GeoFS") syncFromGeofsFlightPlan(true);
+          const start = state.fplnScroll;
+          const n = state.fpln.length;
+
+          for (let i = 0; i < 6; i++) {
+            const wp = state.fpln[start + i];
+
+            if (!wp) {
+              rows[i] = blank();
+              continue;
+            }
+
+            const isLast = start + i === n - 1;
+
+            rows[i] = {
+              Ll: i === 0 ? "FROM" : (isLast ? "DEST" : ""),
+              L: wp.name,
+              Lc: "cyan",
+              Rl: (wp.spd || wp.alt) ? "SPD/ALT" : "",
+              R: [wp.spd, wp.alt].filter(Boolean).join("/") || "",
+            };
+          }
+        }
+        break;
+
+      case "PERF":
+        title = "TAKE OFF";
+        {
+          const v1s = state.v1 != null ? String(state.v1) : "---";
+          const vrs = state.vr != null ? String(state.vr) : "---";
+          const v2s = state.v2 != null ? String(state.v2) : "---";
+
+          rows[0] = { Ll: "V1", L: v1s, Lc: "cyan", Rl: "TO SHIFT", R: "[M][]" };
+          rows[1] = { Ll: "VR", L: vrs, Lc: "cyan", Rl: "FLAPS/THS", R: "[]/[]" };
+          rows[2] = { Ll: "V2", L: v2s, Lc: "cyan", Rl: "FLEX TO TEMP", R: "[ ]°" };
+          rows[3] = { Ll: "TRANS ALT", L: "-----", Rl: "", R: "" };
+          rows[4] = { Ll: "THR RED/ACC", L: "-----/-----", Rl: "ENG OUT ACC", R: "-----" };
+          rows[5] = { Ll: "NEXT", L: "<PHASE", Rl: "", R: "CLB>" };
+        }
+        break;
+
+      case "PROG":
+        title = "PROGRESS";
+        rows[0] = { Ll: "CRZ", L: "FL---", Rl: "OPT/MAX", R: "FL---/FL---" };
+        rows[1] = { Ll: "", L: "", Rl: "", R: "" };
+        rows[2] = { Ll: "DIST", L: "----.-", Rl: "UTC", R: "--:--" };
+        rows[3] = { Ll: "TO", L: "----", Rl: "", R: "" };
+        rows[4] = { Ll: "DIST", L: "----.-", Rl: "UTC", R: "--:--" };
+        rows[5] = { Ll: "DEST", L: state.to || "----", Rl: "EFOB", R: "--.-" };
+        break;
+
+      case "DIR":
+        title = "DIR TO";
+        rows[0] = { Ll: "WAYPOINT", L: "[    ]", Rl: "", R: "" };
+        rows[1] = { Ll: "", L: "", Rl: "", R: "" };
+        rows[5] = { Ll: "", L: "", Rl: "", R: "INSERT*" };
+        break;
+
+      case "DATA":
+        title = "DATA INDEX";
+        rows[0] = { Ll: "", L: "<A/C STATUS", Rl: "", R: "POSITION>" };
+        rows[1] = { Ll: "", L: "<IMPORT RJ", Lc: "cyan", Rl: "", R: "SIMBRIEF>" };
+        rows[2] = { Ll: "", L: "<IMPORT FP", Lc: "cyan", Rl: "", R: "SET SB USER>" };
+        rows[3] = { Ll: "SB USER", L: state.simbriefUser || "------", Rl: "", R: "" };
+        rows[4] = { Ll: "FP SRC", L: state.fplnSource, Rl: "LEGS", R: String(state.fpln.length) };
+        rows[5] = { Ll: "", L: "<RETURN", Rl: "", R: "" };
+        break;
+
+      case "RAD NAV":
+        title = "RADIO NAV";
+        rows[0] = { Ll: "VOR1/FREQ", L: "---.-", Rl: "FREQ/VOR2", R: "---.-" };
+        rows[1] = { Ll: "CRS", L: "---", Rl: "CRS", R: "---" };
+        rows[2] = { Ll: "ILS/FREQ", L: "---.-", Rl: "FREQ", R: "---.-" };
+        rows[3] = { Ll: "CRS", L: "---", Rl: "", R: "" };
+        rows[4] = { Ll: "ADF1", L: "----", Rl: "ADF2", R: "----" };
+        break;
+
+      case "FUEL PRED": {
+        title = "INIT FUEL PRED";
+        const f = state.fuelPred;
+        rows[0] = { Ll: "TAXI", L: f.taxi, Lc: "cyan", Rl: "ZFW/ZFWCG", R: f.zfw + "/" + f.zfwcg, Rc: "amber" };
+        rows[1] = { Ll: "TRIP /TIME", L: f.trip + "/" + f.tripTime, Lc: "cyan", Rl: "BLOCK", R: f.block, Rc: "amber" };
+        rows[2] = { Ll: "RTE RSV/%", L: "---/" + f.reserve, Lc: "cyan", Rl: "", R: "" };
+        rows[3] = { Ll: "ALTN /TIME", L: f.altn + "/" + f.altnTime, Lc: "cyan", Rl: "TOW/   LW", R: "---.-/---.-", Rc: "white" };
+        rows[4] = { Ll: "FINAL/TIME", L: f.final + "/" + f.finalTime, Lc: "cyan", Rl: "TRIP WIND", R: f.tripWind, Rc: "cyan" };
+        rows[5] = { Ll: "MIN DEST FOB", L: f.minDest, Lc: "cyan", Rl: "EXTRA/TIME", R: f.extra + "/" + f.extraTime, Rc: "cyan" };
+        break;
+      }
+              case "SEC F-PLN":
         title = "SEC F-PLN";
         rows[0] = { Ll: "", L: "*COPY ACTIVE", Rl: "", R: "" };
         rows[1] = { Ll: "", L: "*SEC INDEX", Rl: "", R: "" };
@@ -857,7 +1017,7 @@
   let screenEl = null;
   let scratchEl = null;
   let titleEl = null;
-  let rowEls = [];
+  let lineEls = [];
 
   function pct(px, total) {
     return ((px / total) * 100).toFixed(4) + "%";
@@ -881,112 +1041,70 @@
         border-radius: 6px;
         box-shadow: 0 8px 32px rgba(0,0,0,0.65);
         user-select: none;
-
-                display: none;
+        display: none;
         overflow: hidden;
         touch-action: none;
         cursor: grab;
       }
       #geofs-mcdu-panel.open { display: block; }
-      /* A320-style CRT/LCD display: 14 lines × 24 chars feel */
       #geofs-mcdu-panel .mcdu-screen {
         position: absolute;
         left: ${pct(SCREEN.left, LAYOUT_W)};
         top: ${pct(SCREEN.top, LAYOUT_H)};
         width: ${pct(SCREEN_W, LAYOUT_W)};
         height: ${pct(SCREEN_H, LAYOUT_H)};
-        background: #030504;
-        color: #e8edf0;
-        font-family: "Consolas", "Lucida Console", "Courier New", monospace;
-        font-size: calc(var(--mcdu-w, 420px) * 0.030);
-        line-height: 1.08;
-        letter-spacing: 0.075em;
-        padding: 3.0% 3.2% 2.2%;
+        display: grid;
+        grid-template-rows: 1fr 12fr 1fr;
+        background: #050505;
+        color: #f1f1f1;
+        font-family: "Courier New", "Lucida Console", monospace;
+        font-size: calc(var(--mcdu-w, 420px) * 0.029);
+        line-height: 1;
+        letter-spacing: 0;
+        padding: 2.6% 2.8% 2.2%;
         box-sizing: border-box;
         overflow: hidden;
         cursor: grab;
-        /* subtle CRT glow */
         text-shadow: 0 0 1px rgba(220,240,255,0.18);
         box-shadow: inset 0 0 18px rgba(0,0,0,0.82);
       }
       #geofs-mcdu-panel .mcdu-screen::after {
-        content: "";
-        pointer-events: none;
-        position: absolute;
-        inset: 0;
-        background: repeating-linear-gradient(
-          to bottom,
-          transparent 0px,
-          transparent 2px,
-          rgba(0,0,0,0.12) 2px,
-          rgba(0,0,0,0.12) 3px
-        );
-        opacity: 0.35;
+        content: ""; pointer-events: none; position: absolute; inset: 0;
+        background: repeating-linear-gradient(to bottom, transparent 0px, transparent 2px, rgba(0,0,0,0.10) 2px, rgba(0,0,0,0.10) 3px);
+        opacity: 0.25;
       }
       #geofs-mcdu-panel .mcdu-title {
-        text-align: center;
-        font-weight: 700;
-        letter-spacing: 0.12em;
-        margin-bottom: 0.15em;
-        color: #ffffff;
-        white-space: pre;
-        font-size: 1.05em;
-        position: relative;
-        z-index: 1;
+        display: flex; align-items: center; justify-content: center;
+        color: #f2f2f2; font-weight: 500; white-space: pre;
+        font-size: 1em; letter-spacing: 0.06em; overflow: hidden;
+        position: relative; z-index: 1;
       }
       #geofs-mcdu-panel .mcdu-rows {
-        position: relative;
-        z-index: 1;
-        display: flex;
-        flex-direction: column;
-        height: calc(100% - 2.4em);
-        justify-content: space-between;
+        position: relative; z-index: 1; display: grid;
+        grid-template-rows: repeat(12, minmax(0, 1fr)); min-height: 0;
       }
-      #geofs-mcdu-panel .mcdu-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0 0.4em;
-        flex: 1 1 0;
-        min-height: 0;
+      #geofs-mcdu-panel .mcdu-line {
+        display: grid; grid-template-columns: 1fr 1fr; min-width: 0;
+        align-items: center; height: 100%; white-space: pre; overflow: hidden;
       }
-      #geofs-mcdu-panel .mcdu-side { white-space: pre; overflow: hidden; }
-      #geofs-mcdu-panel .mcdu-side.left { text-align: left; }
-      #geofs-mcdu-panel .mcdu-side.right { text-align: right; }
-      /* Labels = white small font (A320) */
-      #geofs-mcdu-panel .mcdu-label {
-        display: block;
-        font-size: 0.68em;
-        color: #e6e9ec;
-        line-height: 1.05;
-        letter-spacing: 0.06em;
-        opacity: 0.95;
+      #geofs-mcdu-panel .mcdu-cell {
+        display: block; width: 100%; min-width: 0; overflow: hidden;
+        white-space: pre; font: inherit; line-height: 1;
       }
-      /* Data = green large font; cyan for pilot-modifiable feel */
-      #geofs-mcdu-panel .mcdu-data {
-        display: block;
-        color: #42d9ef;
-        line-height: 1.05;
-        font-size: 1em;
-        font-weight: 600;
-      }
-      #geofs-mcdu-panel .mcdu-data.cyan { color: #36d8ee; }
-      #geofs-mcdu-panel .mcdu-data.amber { color: #ffb52e; }
-      #geofs-mcdu-panel .mcdu-data.green { color: #52e28a; }
+      #geofs-mcdu-panel .mcdu-cell.left { text-align: left; }
+      #geofs-mcdu-panel .mcdu-cell.right { text-align: right; }
+      #geofs-mcdu-panel .mcdu-cell.label { color: #eeeeee; font-size: 0.78em; }
+      #geofs-mcdu-panel .mcdu-cell.data { color: #00df70; font-size: 1em; font-weight: 500; }
+      #geofs-mcdu-panel .mcdu-cell.cyan { color: #24dce8; }
+      #geofs-mcdu-panel .mcdu-cell.amber { color: #ffad35; }
+      #geofs-mcdu-panel .mcdu-cell.green { color: #00df70; }
+      #geofs-mcdu-panel .mcdu-cell.white { color: #f0f0f0; }
       #geofs-mcdu-panel .mcdu-scratch {
-        position: absolute;
-        left: 0; right: 0; bottom: 0;
-        padding: 0.2em 3.5% 0.35em;
-        background: rgba(0,0,0,0.35);
-        color: #00ff66;
-        white-space: pre;
-        font-family: inherit;
-        font-size: inherit;
-        letter-spacing: 0.04em;
-        border-top: 1px solid rgba(0,255,100,0.2);
-        z-index: 2;
+        display: flex; align-items: center; min-width: 0; overflow: hidden;
+        color: #00df70; white-space: pre; font: inherit; line-height: 1;
+        letter-spacing: 0; position: relative; z-index: 2;
       }
       #geofs-mcdu-panel .mcdu-scratch.msg { color: #ffb000; }
-      /* Resize handle — bottom-right corner */
       #geofs-mcdu-panel .mcdu-resize {
         position: absolute;
         right: 0;
@@ -1020,7 +1138,6 @@
         -webkit-appearance: none !important;
         -moz-appearance: none !important;
         image-rendering: auto;
-        /* kill any UA button chrome / white fill */
         color: transparent;
         font-size: 0;
         line-height: 0;
@@ -1041,7 +1158,7 @@
       }
       #geofs-mcdu-close {
         position: absolute;
-        top: 4px; right: 6px;
+                top: 4px; right: 6px;
         z-index: 5;
         background: rgba(0,0,0,0.55);
         color: #ccc;
@@ -1063,7 +1180,7 @@
     panelEl.id = "geofs-mcdu-panel";
     panelEl.setAttribute("data-noblur", "true");
 
-        const closeBtn = document.createElement("button");
+    const closeBtn = document.createElement("button");
     closeBtn.id = "geofs-mcdu-close";
     closeBtn.type = "button";
     closeBtn.textContent = "✕";
@@ -1083,20 +1200,18 @@
 
     const rowsWrap = document.createElement("div");
     rowsWrap.className = "mcdu-rows";
-    rowEls = [];
-    for (let i = 0; i < 6; i++) {
-      const row = document.createElement("div");
-      row.className = "mcdu-row";
-      const left = document.createElement("div");
-      left.className = "mcdu-side left";
-      left.innerHTML = '<span class="mcdu-label"></span><span class="mcdu-data"></span>';
-      const right = document.createElement("div");
-      right.className = "mcdu-side right";
-      right.innerHTML = '<span class="mcdu-label"></span><span class="mcdu-data"></span>';
-      row.appendChild(left);
-      row.appendChild(right);
-      rowsWrap.appendChild(row);
-      rowEls.push({ left, right });
+    lineEls = [];
+    for (let i = 0; i < 12; i++) {
+      const line = document.createElement("div");
+      line.className = "mcdu-line";
+      const left = document.createElement("span");
+      left.className = "mcdu-cell left";
+      const right = document.createElement("span");
+      right.className = "mcdu-cell right";
+      line.appendChild(left);
+      line.appendChild(right);
+      rowsWrap.appendChild(line);
+      lineEls.push({ left, right });
     }
     screenEl.appendChild(rowsWrap);
 
@@ -1242,211 +1357,211 @@
     titleEl.textContent = title;
 
     rows.forEach((r, i) => {
+      const labelLine = lineEls[i * 2];
+            if (state.page === "FUEL PRED") {
+        if (key === "6R" && sp) {
+          state.fuelPred.extra = sp;
+          takeScratch();
+          renderScreen();
+          return;
+        }
+      }
+    }
 
-            const Llabel = rowEls[i].left.querySelector(".mcdu-label");
-      const Ldata = rowEls[i].left.querySelector(".mcdu-data");
-      const Rlabel = rowEls[i].right.querySelector(".mcdu-label");
-      const Rdata = rowEls[i].right.querySelector(".mcdu-data");
-      Llabel.textContent = r.Ll || "";
-      Ldata.textContent = r.L || "";
-      Rlabel.textContent = r.Rl || "";
-      Rdata.textContent = r.R || "";
-      Ldata.className = "mcdu-data" + (r.Lc ? " " + r.Lc : "");
-      Rdata.className = "mcdu-data" + (r.Rc ? " " + r.Rc : "");
+    if (state.page === "F-PLN") {
+      if (key === "1L" && state.fpln.length) {
+        state.fplnScroll = Math.max(0, state.fplnScroll - 1);
+      }
+      if (key === "6L" && state.fpln.length) {
+        state.fplnScroll = Math.min(Math.max(0, state.fpln.length - 6), state.fplnScroll + 1);
+      }
+      renderScreen();
+      return;
+    }
+
+    if (state.page === "PERF") {
+      if (key === "1L") state.page = "TAKEOFF";
+      if (key === "2L") state.page = "CLB";
+      if (key === "3L") state.page = "CRZ";
+      if (key === "4L") state.page = "DES";
+      if (key === "5L") state.page = "APPR";
+      renderScreen();
+      return;
+    }
+
+    if (state.page === "PROG") {
+      if (key === "6R") state.page = "F-PLN";
+      renderScreen();
+      return;
+    }
+
+    if (state.page === "DIR") {
+      if (key === "1L" && sp) {
+        state.directTo = sp.toUpperCase().slice(0, 5);
+        takeScratch();
+        setMessage("DIR TO SET");
+      }
+      renderScreen();
+      return;
+    }
+
+    if (state.page === "DATA") {
+      if (key === "6R") state.page = "MCDU MENU";
+      renderScreen();
+      return;
+    }
+
+    if (state.page === "RAD NAV") {
+      if (key === "1L" && sp) {
+        state.nav1 = sp.toUpperCase().slice(0, 8);
+        takeScratch();
+      }
+      if (key === "2L" && sp) {
+        state.nav2 = sp.toUpperCase().slice(0, 8);
+        takeScratch();
+      }
+      renderScreen();
+      return;
+    }
+
+    if (state.page === "SEC F-PLN") {
+      if (key === "6R") state.page = "F-PLN";
+      renderScreen();
+      return;
+    }
+
+    if (state.page === "ATC COMM") {
+      if (key === "6R") state.page = "MCDU MENU";
+      renderScreen();
+      return;
+    }
+
+    if (state.page === "AIRPORT") {
+      if (key === "6R") state.page = "MCDU MENU";
+      renderScreen();
+      return;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Keyboard support
+  // ---------------------------------------------------------------------------
+  function installKeyboard() {
+    if (keyboardInstalled) return;
+    keyboardInstalled = true;
+
+    document.addEventListener("keydown", (e) => {
+      if (!state.open) return;
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+
+      const key = e.key.toUpperCase();
+      if (/^[A-Z0-9]$/.test(key)) {
+        const b = BUTTONS.find((x) => x.action === "char" && x.arg === key);
+        if (b) handleButton(b);
+        return;
+      }
+      if (key === "BACKSPACE") {
+        handleButton({ action: "clr" });
+        e.preventDefault();
+      }
+      if (key === "ENTER") {
+        handleButton({ action: "lsk", arg: "1L" });
+        e.preventDefault();
+      }
+      if (key === "ESCAPE") setOpen(false);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Toggle / menu
+  // ---------------------------------------------------------------------------
+  function setOpen(open) {
+    state.open = !!open;
+    if (panelEl) panelEl.style.display = state.open ? "block" : "none";
+    if (state.open) renderScreen();
+  }
+
+  function installToggle() {
+    if (document.getElementById("geofs-mcdu-toggle")) return;
+
+    const btn = document.createElement("button");
+    btn.id = "geofs-mcdu-toggle";
+    btn.type = "button";
+    btn.textContent = "MCDU";
+    btn.title = "Open Airbus-style MCDU";
+    btn.addEventListener("click", () => {
+      if (!panelEl) buildPanel();
+      setOpen(!state.open);
     });
 
-    const sp = state.message || state.scratchpad || "";
-    scratchEl.textContent = pad(sp, 24, "left");
-    scratchEl.classList.toggle("msg", !!state.message);
-    screenEl.style.filter = `brightness(${state.brightness})`;
-    // keep font size in sync with panel width
-    if (panelEl) panelEl.style.setProperty("--mcdu-w", panelEl.offsetWidth + "px");
-    if (winctrlDevice && winctrlDevice.opened) winctrlFlushFrame();
+    document.body.appendChild(btn);
   }
 
   // ---------------------------------------------------------------------------
-  // Input handling
+  // WINCTRL / WinWing USB HID output
   // ---------------------------------------------------------------------------
-  function setMessage(msg) {
-    state.message = msg;
-    setTimeout(() => {
-      if (state.message === msg) {
-        state.message = "";
-        renderScreen();
-      }
-    }, 2500);
-    renderScreen();
-  }
+  const WINCTRL_VENDOR_ID = 0x1002;
+  const WINCTRL_PRODUCT_ID = 0xBB36;
 
-  function handleButton(b) {
-    switch (b.action) {
-      case "char":
-        if (state.message) state.message = "";
-        if (state.scratchpad.length < 22) {
-          state.scratchpad += b.arg;
-        }
-        break;
-      case "clr":
-        if (state.message) {
-          state.message = "";
-        } else if (state.scratchpad.length) {
-          state.scratchpad = state.scratchpad.slice(0, -1);
-        } else {
-          // empty CLR → show CLR in scratchpad (Airbus behaviour)
-          state.scratchpad = "CLR";
-        }
-        break;
-      case "plusminus":
-        if (state.scratchpad.startsWith("-")) {
-          state.scratchpad = state.scratchpad.slice(1);
-        } else if (state.scratchpad.length) {
-          state.scratchpad = "-" + state.scratchpad;
-        } else {
-          state.scratchpad = "-";
-        }
-        break;
-      case "page":
-        state.page = b.arg;
-        state.message = "";
-        break;
-      case "lsk":
-        handleLsk(b.arg);
-        break;
-      case "slew":
-        if (state.page === "F-PLN") {
-          if (b.arg === "up") state.fplnScroll = Math.max(0, state.fplnScroll - 1);
-          if (b.arg === "down") state.fplnScroll = Math.min(Math.max(0, state.fpln.length - 6), state.fplnScroll + 1);
-        }
-        break;
-      case "brt":
-        state.brightness = Math.min(1.4, state.brightness + 0.1);
-        break;
-      case "dim":
-        state.brightness = Math.max(0.4, state.brightness - 0.1);
-        break;
-      case "ovfy":
-        setMessage("OVFY NOT AVAIL");
-        break;
-      case "noop":
-      default:
-        break;
-    }
-    renderScreen();
-  }
+  let winctrlDevice = null;
+  let winctrlBusy = false;
 
-  function takeScratch() {
-    const v = state.scratchpad.trim();
-    state.scratchpad = "";
-    return v;
-  }
-
-  function handleLsk(key) {
-    const sp = state.scratchpad.trim();
-    const isClr = sp === "CLR";
-
-    if (state.page === "MCDU MENU") {
-      if (key === "1L") { state.page = "INIT"; state.scratchpad = ""; return; }
-      if (key === "6R") { state.page = "MCDU MENU"; return; }
+  async function connectWinCTRL() {
+    if (!navigator.hid) {
+      setMessage("WEBHID NOT SUPPORTED");
       return;
     }
+    try {
+      const devices = await navigator.hid.requestDevice({
+        filters: [{
+          vendorId: WINCTRL_VENDOR_ID,
+          productId: WINCTRL_PRODUCT_ID
+        }]
+      });
+      if (!devices.length) return;
 
-    if (state.page === "INIT") {
-      // Imports (LSKs match cyan lines on INIT page)
-      if (key === "4L") {
-        importFromRandomJobs(true);
-        renderScreen();
-        return;
-      }
-      if (key === "5L") {
-        if (sp && !isClr && /[A-Za-z]/.test(sp)) {
-          importFromSimBrief(sp);
-          takeScratch();
-        } else {
-          importFromSimBrief();
-        }
-        renderScreen();
-        return;
-      }
-      if (key === "6L") {
-        syncFromGeofsFlightPlan(false);
-        renderScreen();
-        return;
-      }
-      // FROM/TO e.g. EGLL/LFPG
-      if (key === "1R") {
-        if (isClr) {
-          state.from = "----";
-          state.to = "----";
-          state.scratchpad = "";
-        } else if (sp) {
-          const parts = sp.toUpperCase().split("/");
-          if (parts[0]) state.from = parts[0].replace(/[^A-Z0-9]/g, "").slice(0, 4) || state.from;
-          if (parts[1]) state.to = parts[1].replace(/[^A-Z0-9]/g, "").slice(0, 4) || state.to;
-          takeScratch();
-        }
-        renderScreen();
-        return;
-      }
-      if (key === "2L" || key === "2R") {
-        if (isClr) { state.altn = "----"; state.scratchpad = ""; }
-        else if (sp) { state.altn = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); takeScratch(); }
-        renderScreen();
-        return;
-      }
-      if (key === "3L") {
-        if (isClr) { state.fltNbr = "------"; state.scratchpad = ""; }
-        else if (sp) { state.fltNbr = sp.toUpperCase().slice(0, 8); takeScratch(); }
-        renderScreen();
-        return;
-      }
-      if (key === "4R") {
-        if (isClr) { state.costIndex = "---"; state.scratchpad = ""; }
-        else if (sp) { state.costIndex = sp.slice(0, 3); takeScratch(); }
-        renderScreen();
-        return;
-      }
-      if (key === "5R") {
-        if (isClr) { state.crzFl = "-----"; state.scratchpad = ""; }
-        else if (sp) { state.crzFl = sp.toUpperCase().slice(0, 7); takeScratch(); }
-        renderScreen();
-        return;
-      }
-      if (key === "6R") {
-        setMessage("IRS ALIGN INIT");
-        return;
-      }
-      return;
+      winctrlDevice = devices[0];
+      if (!winctrlDevice.opened) await winctrlDevice.open();
+
+      setMessage("WINCTRL CONNECTED");
+      renderScreen();
+    } catch (err) {
+      console.warn("[MCDU] WINCTRL connection failed:", err);
+      setMessage("WINCTRL CONNECT FAILED");
     }
+  }
 
-    if (state.page === "FUEL PRED") {
-      const fuelMap = {
-        "1L": ["taxi"], "1R": ["zfw", "zfwcg"], "2L": ["trip", "tripTime"],
-        "2R": ["block"], "3L": ["reserve"], "4L": ["altn", "altnTime"],
-        "5L": ["final", "finalTime"], "5R": ["tripWind"], "6L": ["minDest"],
+  function winctrlBuildFrame() {
+    const text = [
+      titleEl ? titleEl.textContent : "",
+      ...lineEls.map((line) =>
+        (line.left.textContent || "") + (line.right.textContent || "")
+      ),
+      scratchEl ? scratchEl.textContent : ""
+    ].join("\n");
 
-                "6R": ["extra", "extraTime"]
-      };
-      const fields = fuelMap[key];
-      if (fields) {
-        if (isClr) {
-          for (const field of fields) {
-            state.fuelPred[field] = field === "reserve" ? "5.0" : (field === "tripWind" ? "HD000" : "--.-");
-          }
-          state.scratchpad = "";
-        } else if (sp) {
-          const parts = sp.toUpperCase().split("/");
-          fields.forEach((field, index) => {
-            const value = (parts[index] || (index === 0 ? parts[0] : "")).replace(/[^A-Z0-9.\-]/g, "");
-            if (value) state.fuelPred[field] = value.slice(0, field.toLowerCase().includes("time") ? 4 : 5);
-          });
-          takeScratch();
-        }
-        renderScreen();
-        return;
-      }
+    return text;
+  }
+
+  async function winctrlFlushFrame() {
+    if (!winctrlDevice || !winctrlDevice.opened || winctrlBusy) return;
+    winctrlBusy = true;
+
+    try {
+      const frame = winctrlBuildFrame();
+      const bytes = new TextEncoder().encode(frame);
+      const report = new Uint8Array(64);
+      report.set(bytes.slice(0, 64));
+
+      await winctrlDevice.sendReport(0x00, report);
+    } catch (err) {
+      console.warn("[MCDU] WINCTRL output failed:", err);
+    } finally {
+      winctrlBusy = false;
     }
-
-    if (state.page === "DIR" && key === "1L" && sp) {
+  }
+        if (state.page === "DIR" && key === "1L" && sp) {
       setMessage("DIRECT TO " + sp.toUpperCase());
       takeScratch();
       return;
@@ -1604,8 +1719,7 @@
           state.fpln[idx].name = sp.toUpperCase().slice(0, 10);
           takeScratch();
         }
-
-              }
+      }
       return;
     }
 
@@ -1646,7 +1760,7 @@
       e.stopPropagation();
       if (state.message) state.message = "";
       if (state.scratchpad.length < 22) {
-        state.scratchpad += k.toUpperCase() === k || /[0-9.\/ \-]/.test(k) ? k.toUpperCase() : k.toUpperCase();
+                state.scratchpad += k.toUpperCase() === k || /[0-9.\/ \-]/.test(k) ? k.toUpperCase() : k.toUpperCase();
         // normalize space
         if (k === " ") state.scratchpad = state.scratchpad.slice(0, -1) + " ";
       }
@@ -1740,7 +1854,6 @@
     winctrlPutLine(frame, 13, pad(scratch, 24, 'left'), state.message ? WINCTRL_COLORS.amber : WINCTRL_COLORS.green);
     return frame;
   }
-
   function winctrlSendReport(reportId, payload) {
     // hidapi device.write() takes [report ID, payload...]. WebHID separates
     // that first byte into sendReport(reportId, payload), so do not send the
@@ -1785,8 +1898,7 @@
       await new Promise(resolve => setTimeout(resolve, 10));
     }
     await winctrlSendRawCommand([0x02,0x32,0xbb,0,0,3,0x49,0,255,0,0,0,0,0]);
-
-        await winctrlSendRawCommand([0x02,0x32,0xbb,0,0,3,0x49,1,255,0,0,0,0,0]);
+    await winctrlSendRawCommand([0x02,0x32,0xbb,0,0,3,0x49,1,255,0,0,0,0,0]);
     await new Promise(resolve => setTimeout(resolve, 200));
     await winctrlSendRawCommand(WINCTRL_CMD_CURSOR_HOME);
     await new Promise(resolve => setTimeout(resolve, 200));
