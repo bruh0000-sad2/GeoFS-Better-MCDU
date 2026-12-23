@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.5.1
+// @version      1.5.3
 // @description  Airbus-style MCDU overlay for GeoFS using real PNG layout and individual button assets. Basic pages, scratchpad, and toolbar launcher.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -181,8 +181,56 @@
     return window.geofs && window.geofs.flightPlan ? window.geofs.flightPlan : null;
   }
 
-  /** SeaBus GeoFS-flightradar shared flight info object */
+  /** SeaBus GeoFS-flightradar — UI lives in the page DOM; JS state may be sandboxed */
+
+  function frDom() {
+    return {
+      dep: document.getElementById("depInput"),
+      arr: document.getElementById("arrInput"),
+      flt: document.getElementById("fltInput"),
+      sqk: document.getElementById("sqkInput"),
+      save: document.getElementById("saveBtn"),
+      fetch: document.getElementById("fetchPlanBtn"),
+      divert: document.getElementById("divertBtn"),
+      help: document.getElementById("fr-cannot-connect-btn"),
+    };
+  }
+
+  function isFlightRadarLoaded() {
+    if (window.geofsFlightRadarConfig) return true;
+    const info = window.geofsFlightInfo;
+    if (info && typeof info === "object" && !info.__mcduStub) return true;
+    const d = frDom();
+    if (d.save && (d.dep || d.arr)) return true;
+    if (d.help) return true;
+    if (d.fetch && d.flt) return true;
+    if (window.GeoFSSocketIO) return true;
+    return false;
+  }
+
   function getFlightRadarInfo() {
+    // Prefer live object if visible on this window (same context)
+    if (window.geofsFlightInfo && typeof window.geofsFlightInfo === "object" && !window.geofsFlightInfo.__mcduStub) {
+      return window.geofsFlightInfo;
+    }
+    // Reconstruct from FR DOM inputs (works across Violentmonkey sandbox)
+    const d = frDom();
+    const fromDom = {
+      departure: (d.dep && d.dep.value || "").trim(),
+      arrival: (d.arr && d.arr.value || "").trim(),
+      flightNo: (d.flt && d.flt.value || "").trim(),
+      squawk: (d.sqk && d.sqk.value || "").trim(),
+      originalArrival: "",
+      actualArrival: "",
+      confirmed: false,
+      isDiverted: false,
+      __fromDom: true,
+    };
+    fromDom.originalArrival = fromDom.arrival;
+    fromDom.actualArrival = fromDom.arrival;
+    fromDom.confirmed = Boolean(fromDom.departure && fromDom.arrival);
+    if (fromDom.departure || fromDom.arrival || fromDom.flightNo) return fromDom;
+
     if (!window.geofsFlightInfo || typeof window.geofsFlightInfo !== "object") {
       window.geofsFlightInfo = {
         departure: "",
@@ -193,69 +241,101 @@
         squawk: "",
         confirmed: false,
         isDiverted: false,
+        __mcduStub: true,
       };
     }
     return window.geofsFlightInfo;
   }
 
-  function isFlightRadarLoaded() {
-    // Receiver sets config; userscript defines geofsFlightInfo after load
-    return !!(window.geofsFlightRadarConfig || window.geofsFlightInfo);
-  }
-
   /**
-   * Push MCDU route / callsign / squawk into Flight Radar reporter.
-   * Radar only transmits when departure, arrival, flightNo are set and confirmed.
+   * Push MCDU route into Flight Radar.
+   * 1) Fill FR panel inputs + click Save (works even if FR is in a GM sandbox)
+   * 2) Also write window.geofsFlightInfo when shared
    */
   function pushToFlightRadar(opts) {
     opts = opts || {};
-    const info = getFlightRadarInfo();
     const dep = (opts.departure || state.from || "").toString().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
     const arr = (opts.arrival || state.to || "").toString().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
     const flt = (opts.flightNo || state.fltNbr || "").toString().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
     let sq = (opts.squawk != null ? opts.squawk : state.squawk || "").toString().replace(/\D/g, "").slice(0, 4);
     if (sq && sq.length < 4) sq = ("0000" + sq).slice(-4);
 
-    if (dep) info.departure = dep;
-    if (arr) {
-      info.arrival = arr;
-      if (!info.originalArrival) info.originalArrival = arr;
-      info.actualArrival = arr;
-    }
-    if (flt && flt !== "------") info.flightNo = flt;
-    if (sq) {
-      info.squawk = sq;
-      state.squawk = sq;
-      try { localStorage.setItem("geofsMcduSquawk", sq); } catch (_) {}
+    const d = frDom();
+    let viaDom = false;
+    if (d.dep || d.arr || d.flt || d.sqk) {
+      if (d.dep && dep) d.dep.value = dep;
+      if (d.arr && arr) d.arr.value = arr;
+      if (d.flt && flt && flt !== "------") d.flt.value = flt;
+      if (d.sqk && sq) d.sqk.value = sq;
+      if (d.save) {
+        try {
+          d.save.click();
+          viaDom = true;
+        } catch (e) {
+          console.warn("[MCDU] FR saveBtn click failed", e);
+        }
+      }
     }
 
-    // SeaBus userscript saveBtn: confirmed = dep && arr
-    // radarthing.js still needs flightNo to transmit to that endpoint
-    info.confirmed = Boolean(info.departure && info.arrival);
-    info.isDiverted = false;
+    // Same-context object write (no-op if FR is isolated, still useful for other mods)
+    let info;
+    try {
+      if (!window.geofsFlightInfo || typeof window.geofsFlightInfo !== "object") {
+        window.geofsFlightInfo = {
+          departure: "",
+          arrival: "",
+          originalArrival: "",
+          actualArrival: "",
+          flightNo: "",
+          squawk: "",
+          confirmed: false,
+          isDiverted: false,
+        };
+      }
+      info = window.geofsFlightInfo;
+      delete info.__mcduStub;
+      if (dep) info.departure = dep;
+      if (arr) {
+        info.arrival = arr;
+        if (!info.originalArrival) info.originalArrival = arr;
+        info.actualArrival = arr;
+      }
+      if (flt && flt !== "------") info.flightNo = flt;
+      if (sq) {
+        info.squawk = sq;
+        state.squawk = sq;
+        try { localStorage.setItem("geofsMcduSquawk", sq); } catch (_) {}
+      }
+      info.confirmed = Boolean(info.departure && info.arrival);
+      info.isDiverted = false;
+    } catch (e) {
+      console.warn("[MCDU] geofsFlightInfo write failed", e);
+      info = { departure: dep, arrival: arr, flightNo: flt, squawk: sq, confirmed: Boolean(dep && arr) };
+    }
 
-    // Notify radar UI / any listeners
     try {
       window.dispatchEvent(
         new CustomEvent("geofs-mcdu-atc", {
           detail: {
-            departure: info.departure,
-            arrival: info.arrival,
-            flightNo: info.flightNo,
-            squawk: info.squawk,
-            confirmed: info.confirmed,
+            departure: dep,
+            arrival: arr,
+            flightNo: flt,
+            squawk: sq,
+            confirmed: Boolean(dep && arr),
+            viaDom: viaDom,
           },
         })
       );
     } catch (_) {}
 
-    console.log("[MCDU] FlightRadar info →", {
-      departure: info.departure,
-      arrival: info.arrival,
-      flightNo: info.flightNo,
-      squawk: info.squawk,
-      confirmed: info.confirmed,
+    console.log("[MCDU] FlightRadar push →", {
+      departure: dep,
+      arrival: arr,
+      flightNo: flt,
+      squawk: sq,
+      viaDom: viaDom,
       radarLoaded: isFlightRadarLoaded(),
+      hasSaveBtn: !!d.save,
     });
 
     return info;
@@ -1377,7 +1457,13 @@
       // 4L / 5L push MCDU → Flight Radar
       if (key === "4L" || key === "5L") {
         if (!isFlightRadarLoaded()) {
-          setMessage("INSTALL FLIGHTRADAR");
+          console.warn("[MCDU] FR check:", {
+            config: !!window.geofsFlightRadarConfig,
+            info: window.geofsFlightInfo,
+            saveBtn: !!document.getElementById("saveBtn"),
+            fetchPlanBtn: !!document.getElementById("fetchPlanBtn"),
+          });
+          setMessage("NO FR UI — PRESS W");
           return;
         }
         const info = pushToFlightRadar({});
@@ -1578,7 +1664,7 @@
     if (addToolbarButton()) {
       buildPanel();
       document.addEventListener("keydown", onKeyDown, true);
-      console.log("[GeoFS Better MCDU] loaded v1.5.1 (FP + SimBrief + RandomJobs)");
+      console.log("[GeoFS Better MCDU] loaded v1.5.3 (FP + SimBrief + RandomJobs)");
       publishTakeoffSpeeds();
       window.geofsMcdu = window.geofsMcdu || {};
       window.geofsMcdu.getTakeoffSpeeds = function () {
@@ -1602,6 +1688,20 @@
       window.geofsMcdu.getFlightRadarInfo = function () {
         return getFlightRadarInfo();
       };
+      window.geofsMcdu.isFlightRadarLoaded = isFlightRadarLoaded;
+
+      // Flight Radar loads async via GM_xmlhttpRequest + eval — poll and refresh ATC page
+      let lastRadar = isFlightRadarLoaded();
+      setInterval(function () {
+        const now = isFlightRadarLoaded();
+        if (now !== lastRadar) {
+          lastRadar = now;
+          console.log("[MCDU] Flight Radar detection →", now);
+          if (state.open && state.page === "ATC COMM") renderScreen();
+        }
+      }, 1500);
+
+      console.log("[MCDU] Flight Radar present on init?", isFlightRadarLoaded());
       return;
     }
     setTimeout(tryInit, 1000);
