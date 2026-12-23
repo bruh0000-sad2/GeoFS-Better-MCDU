@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.4.1
+// @version      1.4.2
 // @description  Airbus-style MCDU overlay for GeoFS using real PNG layout and individual button assets. Basic pages, scratchpad, and toolbar launcher.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -186,8 +186,8 @@
       time: "",
       spd: w.spd != null && w.spd !== "" ? String(w.spd) : "",
       alt: w.alt != null && w.alt !== "" ? String(w.alt) : "",
-      lat: w.lat != null ? Number(w.lat) : null,
-      lon: w.lon != null ? Number(w.lon) : null,
+      lat: w.lat != null && w.lat !== "" && Number.isFinite(Number(w.lat)) ? Number(w.lat) : null,
+      lon: w.lon != null && w.lon !== "" && Number.isFinite(Number(w.lon)) ? Number(w.lon) : null,
     }));
     if (!state.fpln.length) {
       state.fpln = [{ name: "PRESENT POS", time: "", spd: "", alt: "", lat: null, lon: null }];
@@ -195,7 +195,6 @@
     state.fplnScroll = 0;
     state.fplnSource = source || "—";
     if (state.fpln.length >= 1 && state.fpln[0].name && state.fpln[0].name !== "PRESENT POS") {
-      // first leg often origin ICAO
       const a = state.fpln[0].name;
       if (/^[A-Z]{4}$/.test(a)) state.from = a;
     }
@@ -360,12 +359,14 @@
           });
         }
         setFplnFromWaypoints(wps, "SimBrief");
-
-        // Also try to push into native GeoFS flight plan if available
-        tryPushToGeofsFlightPlan(wps);
-
-        setMessage("SB " + state.from + "/" + state.to);
+        const n = tryPushToGeofsFlightPlan(wps);
+        if (n > 0) {
+          setMessage("SB " + n + " WPTS → GEOFS");
+        } else {
+          setMessage("SB " + (state.from || "----") + "/" + (state.to || "----") + " (NO FP PUSH)");
+        }
         renderScreen();
+
       })
       .catch((err) => {
         console.warn("[MCDU] SimBrief import failed", err);
@@ -374,24 +375,65 @@
       });
   }
 
+  /**
+   * Push waypoints into native GeoFS flight plan UI (same approach as Random Jobs).
+   * GeoFS expects objects: { ident, lat, lon, type, alt, spd } then refreshWaypoints().
+   */
   function tryPushToGeofsFlightPlan(wps) {
-    const fp = getGeofsFlightPlan();
-    if (!fp || !Array.isArray(wps) || wps.length < 2) return;
+    const fp = window.geofs && window.geofs.flightPlan;
+    if (!fp) {
+      console.warn("[MCDU] geofs.flightPlan not ready");
+      return 0;
+    }
+    if (!Array.isArray(wps) || !wps.length) return 0;
+
+    const mapped = [];
+    for (const w of wps) {
+      const lat = Number(w.lat);
+      const lon = Number(w.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      if (Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+      const ident = String(w.ident || w.name || "FIX").toUpperCase().slice(0, 12);
+      mapped.push({
+        ident: ident,
+        lat: lat + 0.000001, // tiny nudge forces GeoFS UI refresh (RJ does this)
+        lon: lon + 0.000001,
+        type: "fix",
+        alt: w.alt != null && w.alt !== "" ? String(w.alt) : "",
+        spd: w.spd != null && w.spd !== "" ? String(w.spd) : "",
+      });
+    }
+    if (mapped.length < 1) {
+      console.warn("[MCDU] no usable lat/lon waypoints to push");
+      return 0;
+    }
+
     try {
-      if (typeof fp.clear === "function") fp.clear();
-      const mapped = wps
-        .filter((w) => w.lat != null && w.lon != null && Number.isFinite(w.lat) && Number.isFinite(w.lon))
-        .map((w) =>
-          Object.assign(
-            { type: "fix", alt: w.alt || "", spd: w.spd || "" },
-            { ident: w.ident, lat: w.lat, lon: w.lon }
-          )
-        );
-      if (!mapped.length) return;
+      // Remove previous FP navaids (Random Jobs pattern)
+      if (Array.isArray(fp.waypointArray) && window.geofs.nav && typeof geofs.nav.removeNavaid === "function") {
+        fp.waypointArray.forEach((a) => {
+          if (a && a.navaid && a.navaid.fromFlightPlan && a.navaid.id != null) {
+            try { geofs.nav.removeNavaid(a.navaid.id); } catch (_e) {}
+          }
+        });
+      }
+      if (typeof fp.clear === "function") {
+        try { fp.clear(); } catch (_e) {}
+      }
+      fp.trackedWaypoint = undefined;
       fp.waypointArray = mapped;
-      if (typeof fp.refreshWaypoints === "function") fp.refreshWaypoints();
+      if (typeof fp.refreshWaypoints === "function") {
+        fp.refreshWaypoints();
+      }
+      // Open the flight-plan panel so the user sees the legs
+      try {
+        if (fp.isOpen === false && typeof fp.toggle === "function") fp.toggle();
+      } catch (_e) {}
+      console.log("[MCDU] pushed", mapped.length, "waypoints to geofs.flightPlan");
+      return mapped.length;
     } catch (e) {
       console.warn("[MCDU] push to geofs.flightPlan failed", e);
+      return 0;
     }
   }
 
@@ -1278,7 +1320,7 @@
     if (addToolbarButton()) {
       buildPanel();
       document.addEventListener("keydown", onKeyDown, true);
-      console.log("[GeoFS Better MCDU] loaded v1.4.1 (FP + SimBrief + RandomJobs)");
+      console.log("[GeoFS Better MCDU] loaded v1.4.2 (FP + SimBrief + RandomJobs)");
       publishTakeoffSpeeds();
       window.geofsMcdu = window.geofsMcdu || {};
       window.geofsMcdu.getTakeoffSpeeds = function () {
