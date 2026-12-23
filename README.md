@@ -2,7 +2,7 @@
 
 An Airbus A320-inspired MCDU interface for GeoFS, featuring individual PNG buttons, a custom panel layout, flight-plan integrations and experimental WINCTRL / WinWing physical MCDU support.
 
-**Version:** 1.7.1  
+**Version:** 1.7.4 
 **Repository:** https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
 
 ---
