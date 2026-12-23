@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.5.3
-// @description  Airbus-style MCDU overlay for GeoFS using real PNG layout and individual button assets. Basic pages, scratchpad, and toolbar launcher.
+// @version      1.7.1
+// @description  Airbus-style GeoFS MCDU with WINCTRL WebHID display output and raw keypad-report diagnostics.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
 // @supportURL   https://github.com/bruh0000-sad2/GeoFS-Better-MCDU/issues
@@ -52,7 +52,7 @@
 
     { id: "LSK1R", file: "LSK_right_01.png", left: 588, top: 124, w: 48, h: 36, action: "lsk", arg: "1R" },
     { id: "LSK2R", file: "LSK_right_02.png", left: 588, top: 174, w: 48, h: 36, action: "lsk", arg: "2R" },
-    { id: "LSK3R", file: "LSK_right_03.png", left: 588, top: 225, w: 48, h: 36, action: "lsk", arg: "3R" },
+    { id: "LSK3R", file: "LSK_right_03.png", left: 588, top: 225, w: 48, h: 36, action: "lsk", arg: "3L" },
     { id: "LSK4R", file: "LSK_right_04.png", left: 588, top: 276, w: 48, h: 36, action: "lsk", arg: "4R" },
     { id: "LSK5R", file: "LSK_right_05.png", left: 588, top: 327, w: 48, h: 36, action: "lsk", arg: "5R" },
     { id: "LSK6R", file: "LSK_right_06.png", left: 588, top: 378, w: 48, h: 36, action: "lsk", arg: "6R" },
@@ -158,6 +158,13 @@
     fltNbr: "------",
     costIndex: "---",
     crzFl: "-----",
+
+        // INIT FUEL PRED page — editable scratchpad fields (A320-style)
+    fuelPred: {
+      taxi: "0.2", zfw: "---.-", zfwcg: "--.-", trip: "--.-", tripTime: "----",
+      block: "--.-", reserve: "5.0", altn: "--.-", altnTime: "----",
+      final: "--.-", finalTime: "0030", tripWind: "HD000", minDest: "--.-", extra: "--.-", extraTime: "----"
+    },
     // SimBrief
     simbriefUser: localStorage.getItem("geofsMcduSimbriefUser") || "",
     squawk: localStorage.getItem("geofsMcduSquawk") || "2000",
@@ -332,7 +339,8 @@
       departure: dep,
       arrival: arr,
       flightNo: flt,
-      squawk: sq,
+
+            squawk: sq,
       viaDom: viaDom,
       radarLoaded: isFlightRadarLoaded(),
       hasSaveBtn: !!d.save,
@@ -512,7 +520,8 @@
           let spd = "";
           if (Number.isFinite(alt) && alt > 26000 && entry.mach != null) {
             spd = "M" + entry.mach;
-          } else if (entry.ind_airspeed != null) {
+
+                      } else if (entry.ind_airspeed != null) {
             const s = parseInt(entry.ind_airspeed, 10);
             if (Number.isFinite(s)) spd = s;
           }
@@ -693,7 +702,7 @@
         rows[5] = { Ll: "", L: "", Rl: "", R: "RETURN>" };
         break;
 
-      case "INIT":
+              case "INIT":
         title = "INIT";
         rows[0] = { Ll: "CO RTE", L: "##########", Lc: "cyan", Rl: "FROM/TO", R: state.from + "/" + state.to, Rc: "cyan" };
         rows[1] = { Ll: "ALTN/CO RTE", L: "----------", Rl: "ALTN", R: state.altn, Rc: "cyan" };
@@ -779,13 +788,18 @@
         rows[4] = { Ll: "ADF1", L: "----", Rl: "ADF2", R: "----" };
         break;
 
-      case "FUEL PRED":
-        title = "FUEL PRED";
-        rows[0] = { Ll: "AT", L: state.to || "----", Rl: "EFOB", R: "--.-" };
-        rows[1] = { Ll: "GW/CG", L: "---.-/---.-", Rl: "FOB", R: "--.-" };
-        rows[2] = { Ll: "FF", L: "----", Rl: "FQ", R: "----" };
-        rows[5] = { Ll: "", L: "", Rl: "EXTRA", R: "--.-" };
+      case "FUEL PRED": {
+        // INIT FUEL PRED — arranged like the Airbus A320 MCDU reference.
+        title = "INIT FUEL PRED";
+        const f = state.fuelPred;
+        rows[0] = { Ll: "TAXI", L: f.taxi, Lc: "cyan", Rl: "ZFW/ZFWCG", R: f.zfw + "/" + f.zfwcg, Rc: "cyan" };
+        rows[1] = { Ll: "TRIP /TIME", L: f.trip + "/" + f.tripTime, Lc: "cyan", Rl: "BLOCK", R: f.block, Rc: "cyan" };
+        rows[2] = { Ll: "RTE RSV/%", L: "---/" + f.reserve, Lc: "cyan", Rl: "", R: "" };
+        rows[3] = { Ll: "ALTN /TIME", L: f.altn + "/" + f.altnTime, Lc: "cyan", Rl: "TOW/   LW", R: "---.-/---.-" };
+        rows[4] = { Ll: "FINAL/TIME", L: f.final + "/" + f.finalTime, Lc: "cyan", Rl: "TRIP WIND", R: f.tripWind, Rc: "cyan" };
+        rows[5] = { Ll: "MIN DEST FOB", L: f.minDest, Lc: "cyan", Rl: "EXTRA/TIME", R: f.extra + "/" + f.extraTime, Rc: "cyan" };
         break;
+      }
 
       case "SEC F-PLN":
         title = "SEC F-PLN";
@@ -867,7 +881,8 @@
         border-radius: 6px;
         box-shadow: 0 8px 32px rgba(0,0,0,0.65);
         user-select: none;
-        display: none;
+
+                display: none;
         overflow: hidden;
         touch-action: none;
         cursor: grab;
@@ -880,19 +895,19 @@
         top: ${pct(SCREEN.top, LAYOUT_H)};
         width: ${pct(SCREEN_W, LAYOUT_W)};
         height: ${pct(SCREEN_H, LAYOUT_H)};
-        background: #020804;
-        color: #00ff66;
+        background: #030504;
+        color: #e8edf0;
         font-family: "Consolas", "Lucida Console", "Courier New", monospace;
-        font-size: calc(var(--mcdu-w, 420px) * 0.028);
-        line-height: 1.12;
-        letter-spacing: 0.04em;
-        padding: 3% 3.5% 2%;
+        font-size: calc(var(--mcdu-w, 420px) * 0.030);
+        line-height: 1.08;
+        letter-spacing: 0.075em;
+        padding: 3.0% 3.2% 2.2%;
         box-sizing: border-box;
         overflow: hidden;
         cursor: grab;
         /* subtle CRT glow */
-        text-shadow: 0 0 1px rgba(0,255,100,0.45);
-        box-shadow: inset 0 0 20px rgba(0,40,20,0.85);
+        text-shadow: 0 0 1px rgba(220,240,255,0.18);
+        box-shadow: inset 0 0 18px rgba(0,0,0,0.82);
       }
       #geofs-mcdu-panel .mcdu-screen::after {
         content: "";
@@ -940,8 +955,8 @@
       /* Labels = white small font (A320) */
       #geofs-mcdu-panel .mcdu-label {
         display: block;
-        font-size: 0.72em;
-        color: #e8e8e8;
+        font-size: 0.68em;
+        color: #e6e9ec;
         line-height: 1.05;
         letter-spacing: 0.06em;
         opacity: 0.95;
@@ -949,13 +964,14 @@
       /* Data = green large font; cyan for pilot-modifiable feel */
       #geofs-mcdu-panel .mcdu-data {
         display: block;
-        color: #00ff66;
+        color: #42d9ef;
         line-height: 1.05;
         font-size: 1em;
         font-weight: 600;
       }
-      #geofs-mcdu-panel .mcdu-data.cyan { color: #3ad7ff; }
-      #geofs-mcdu-panel .mcdu-data.amber { color: #ffb000; }
+      #geofs-mcdu-panel .mcdu-data.cyan { color: #36d8ee; }
+      #geofs-mcdu-panel .mcdu-data.amber { color: #ffb52e; }
+      #geofs-mcdu-panel .mcdu-data.green { color: #52e28a; }
       #geofs-mcdu-panel .mcdu-scratch {
         position: absolute;
         left: 0; right: 0; bottom: 0;
@@ -1047,7 +1063,7 @@
     panelEl.id = "geofs-mcdu-panel";
     panelEl.setAttribute("data-noblur", "true");
 
-    const closeBtn = document.createElement("button");
+        const closeBtn = document.createElement("button");
     closeBtn.id = "geofs-mcdu-close";
     closeBtn.type = "button";
     closeBtn.textContent = "✕";
@@ -1226,7 +1242,8 @@
     titleEl.textContent = title;
 
     rows.forEach((r, i) => {
-      const Llabel = rowEls[i].left.querySelector(".mcdu-label");
+
+            const Llabel = rowEls[i].left.querySelector(".mcdu-label");
       const Ldata = rowEls[i].left.querySelector(".mcdu-data");
       const Rlabel = rowEls[i].right.querySelector(".mcdu-label");
       const Rdata = rowEls[i].right.querySelector(".mcdu-data");
@@ -1244,6 +1261,7 @@
     screenEl.style.filter = `brightness(${state.brightness})`;
     // keep font size in sync with panel width
     if (panelEl) panelEl.style.setProperty("--mcdu-w", panelEl.offsetWidth + "px");
+    if (winctrlDevice && winctrlDevice.opened) winctrlFlushFrame();
   }
 
   // ---------------------------------------------------------------------------
@@ -1398,6 +1416,34 @@
         return;
       }
       return;
+    }
+
+    if (state.page === "FUEL PRED") {
+      const fuelMap = {
+        "1L": ["taxi"], "1R": ["zfw", "zfwcg"], "2L": ["trip", "tripTime"],
+        "2R": ["block"], "3L": ["reserve"], "4L": ["altn", "altnTime"],
+        "5L": ["final", "finalTime"], "5R": ["tripWind"], "6L": ["minDest"],
+
+                "6R": ["extra", "extraTime"]
+      };
+      const fields = fuelMap[key];
+      if (fields) {
+        if (isClr) {
+          for (const field of fields) {
+            state.fuelPred[field] = field === "reserve" ? "5.0" : (field === "tripWind" ? "HD000" : "--.-");
+          }
+          state.scratchpad = "";
+        } else if (sp) {
+          const parts = sp.toUpperCase().split("/");
+          fields.forEach((field, index) => {
+            const value = (parts[index] || (index === 0 ? parts[0] : "")).replace(/[^A-Z0-9.\-]/g, "");
+            if (value) state.fuelPred[field] = value.slice(0, field.toLowerCase().includes("time") ? 4 : 5);
+          });
+          takeScratch();
+        }
+        renderScreen();
+        return;
+      }
     }
 
     if (state.page === "DIR" && key === "1L" && sp) {
@@ -1558,7 +1604,8 @@
           state.fpln[idx].name = sp.toUpperCase().slice(0, 10);
           takeScratch();
         }
-      }
+
+              }
       return;
     }
 
@@ -1618,6 +1665,212 @@
     }
   }
 
+
+  // ---------------------------------------------------------------------------
+  // WINCTRL / WinWing physical MCDU — WebHID display output
+  // Protocol constants and initialization bytes ported from the user's
+  // uploaded mcdu-driver.py. Hardware output only; see limitations below.
+  // ---------------------------------------------------------------------------
+  const WINCTRL_VID = 0x4098;
+  const WINCTRL_PID = 0xBB36;
+  const WINCTRL_ROWS = 14;
+  const WINCTRL_COLS = 24;
+  const WINCTRL_BUFFER_SIZE = 1024;
+  const WINCTRL_PACKET_PACING_MS = 2;
+  const WINCTRL_CMD_CURSOR_HOME = [240,0,1,56,50,187,0,0,30,1,0,0,196,36,10,0,0,0,0,0,0,50,187,0,0,24,1,0,0,196,36,10,0,0,8,0,0,0,52,0,24,0,14,0,24,0,50,187,0,0,25,1,0,0,196,36,10,0,0,14,0,0,0,0];
+  const WINCTRL_INIT_SEQUENCE = [[240,0,1,56,50,187,0,0,30,1,0,0,196,36,10,0,0,0,0,0,0,50,187,0,0,24,1,0,0,196,36,10,0,0,8,0,0,0,52,0,24,0,14,0,24,0,50,187,0,0,25,1,0,0,196,36,10,0,0,14,0,0,0,0],[240,0,2,56,0,0,0,1,0,5,0,0,0,2,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,196,36,10,0,0,14,0,0,0,1,0,6,0,0,0,3,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,0,0,0,0],[240,0,3,56,118,114,25,0,0,14,0,0,0,2,0,0,0,0,255,4,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,2,0,0,165,255,255,5,0,0,0,0,0,0,0,50,187,0,0,0,0],[240,0,4,56,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,2,0,255,255,255,255,6,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,2,0,255,255,0,255,7,0,0,0,0,0,0,0],[240,0,5,56,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,2,0,61,255,0,255,8,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,2,0,255,99,0,0,0,0],[240,0,6,56,255,255,9,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,2,0,0,0,255,255,10,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,0,0],[240,0,7,56,0,0,2,0,0,255,255,255,11,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,2,0,66,92,97,255,12,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,0,0,0,0],[240,0,8,56,114,25,0,0,14,0,0,0,2,0,119,119,119,255,13,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,2,0,94,115,121,255,14,0,0,0,0,0,0,0,50,187,0,0,0,0,0],[240,0,9,56,0,25,1,0,0,118,114,25,0,0,14,0,0,0,3,0,32,32,32,255,15,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,3,0,0,165,255,255,16,0,0,0,0,0,0,0,0],[240,0,10,56,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,3,0,255,255,255,255,17,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,3,0,255,255,0,0,0,0,0],[240,0,11,56,255,18,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,3,0,61,255,0,255,19,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,0,0,0],[240,0,12,56,0,3,0,255,99,255,255,20,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,3,0,0,0,255,255,21,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,0,0,0,0],[240,0,13,56,25,0,0,14,0,0,0,3,0,0,255,255,255,22,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,3,0,66,92,97,255,23,0,0,0,0,0,0,0,50,187,0,0,0,0,0,0],[240,0,14,56,25,1,0,0,118,114,25,0,0,14,0,0,0,3,0,119,119,119,255,24,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,3,0,94,115,121,255,25,0,0,0,0,0,0,0,0,0],[240,0,15,56,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,4,0,0,0,0,0,26,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,4,0,1,0,0,0,0,0,0,0],[240,0,16,56,27,0,0,0,0,0,0,0,50,187,0,0,25,1,0,0,118,114,25,0,0,14,0,0,0,4,0,2,0,0,0,28,0,0,0,0,0,0,0,50,187,0,0,26,1,0,0,118,114,25,0,0,1,0,0,0,0,0,0,0],[240,0,17,18,2,50,187,0,0,28,1,0,0,118,114,25,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]];
+  const WINCTRL_COLORS = { green: 0x0084, white: 0x0042, cyan: 0x0063, amber: 0x0021, magenta: 0x00A5, red: 0x00C6 };
+  let winctrlDevice = null;
+  let winctrlBusy = false;
+  let winctrlLastFrame = '';
+  let winctrlInputHandler = null;
+  const winctrlInputReports = [];
+
+  function winctrlSetStatus(message) {
+    const el = document.getElementById('geofs-mcdu-winctrl-status');
+    if (el) el.textContent = message;
+  }
+
+  function winctrlColor(code) {
+    if (code === 'cyan') return WINCTRL_COLORS.cyan;
+    if (code === 'amber') return WINCTRL_COLORS.amber;
+    if (code === 'red') return WINCTRL_COLORS.red;
+    if (code === 'magenta') return WINCTRL_COLORS.magenta;
+    if (code === 'white') return WINCTRL_COLORS.white;
+    return WINCTRL_COLORS.green;
+  }
+
+  function winctrlPutLine(buffer, row, text, color) {
+    const value = String(text == null ? '' : text).toUpperCase().slice(0, WINCTRL_COLS).padEnd(WINCTRL_COLS, ' ');
+    for (let col = 0; col < WINCTRL_COLS; col++) {
+      const offset = (row * WINCTRL_COLS + col) * 3;
+      const c = color & 0xffff;
+      buffer[offset] = c & 0xff;
+      buffer[offset + 1] = (c >> 8) & 0xff;
+      const code = value.charCodeAt(col);
+      buffer[offset + 2] = code >= 0x20 && code <= 0x7e ? code : 0x20;
+    }
+  }
+
+  function winctrlBuildFrame() {
+    const frame = new Uint8Array(WINCTRL_BUFFER_SIZE);
+    // Match the driver's white-space initialization, including the 16-byte tail.
+    for (let i = 0; i < frame.length; i += 3) {
+      if (i + 2 < frame.length) {
+        frame[i] = 0x42; frame[i + 1] = 0x00; frame[i + 2] = 0x20;
+      }
+    }
+    const model = pageLines();
+    winctrlPutLine(frame, 0, pad(model.title, 24, 'left'), WINCTRL_COLORS.white);
+    model.rows.forEach((r, i) => {
+      const labelLine = pad(r.Ll || '', 12, 'left') + pad(r.Rl || '', 12, 'right');
+      const dataLine = pad(r.L || '', 12, 'left') + pad(r.R || '', 12, 'right');
+      winctrlPutLine(frame, 1 + i * 2, labelLine, WINCTRL_COLORS.white);
+      // Data colours can differ between left and right halves.
+      winctrlPutLine(frame, 2 + i * 2, pad(r.L || '', 12, 'left') + pad(r.R || '', 12, 'right'), WINCTRL_COLORS.green);
+      const leftColor = winctrlColor(r.Lc);
+      const rightColor = winctrlColor(r.Rc);
+      for (let col = 0; col < 24; col++) {
+        const offset = ((2 + i * 2) * 24 + col) * 3;
+        const c = col < 12 ? leftColor : rightColor;
+        frame[offset] = c & 255; frame[offset + 1] = (c >> 8) & 255;
+      }
+    });
+    const scratch = state.message || state.scratchpad || '';
+    winctrlPutLine(frame, 13, pad(scratch, 24, 'left'), state.message ? WINCTRL_COLORS.amber : WINCTRL_COLORS.green);
+    return frame;
+  }
+
+  function winctrlSendReport(reportId, payload) {
+    // hidapi device.write() takes [report ID, payload...]. WebHID separates
+    // that first byte into sendReport(reportId, payload), so do not send the
+    // report-ID byte twice.
+    return winctrlDevice.sendReport(reportId, payload);
+  }
+
+  async function winctrlSendRawCommand(command) {
+    if (!command || !command.length) return;
+    await winctrlSendReport(command[0], new Uint8Array(command.slice(1)));
+  }
+
+  function winctrlAttachInputMonitor(device) {
+    if (winctrlInputHandler && winctrlDevice) {
+      try { winctrlDevice.removeEventListener('inputreport', winctrlInputHandler); } catch (_) {}
+    }
+    winctrlInputHandler = event => {
+      const bytes = [];
+      for (let i = 0; i < event.data.byteLength; i++) bytes.push(event.data.getUint8(i));
+      const report = { reportId: event.reportId, data: bytes, time: Date.now() };
+      winctrlInputReports.push(report);
+      if (winctrlInputReports.length > 40) winctrlInputReports.shift();
+      // The supplied Python file documents display output, not keypad input.
+      // Keep raw reports visible so a real device can be mapped without guessing.
+      console.log('[MCDU WINCTRL INPUT] reportId=' + event.reportId + ' data=' + bytes.map(v => v.toString(16).padStart(2, '0')).join(' '));
+    };
+    device.addEventListener('inputreport', winctrlInputHandler);
+    window.geofsMcdu = window.geofsMcdu || {};
+    window.geofsMcdu.getWinCtrlInputReports = () => winctrlInputReports.slice();
+  }
+
+  async function winctrlInitialize() {
+    // Mirror mcdu-driver.py: sanitize, configure, brightness, cursor-home.
+    const emptyPayload = new Uint8Array(63);
+    for (let i = 0; i < 20; i++) {
+      await winctrlSendReport(0xF2, emptyPayload);
+      await new Promise(resolve => setTimeout(resolve, 1));
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+    for (const command of WINCTRL_INIT_SEQUENCE) {
+      await winctrlSendRawCommand(command);
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    await winctrlSendRawCommand([0x02,0x32,0xbb,0,0,3,0x49,0,255,0,0,0,0,0]);
+
+        await winctrlSendRawCommand([0x02,0x32,0xbb,0,0,3,0x49,1,255,0,0,0,0,0]);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    await winctrlSendRawCommand(WINCTRL_CMD_CURSOR_HOME);
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+
+  async function winctrlFlushFrame() {
+    if (!winctrlDevice || !winctrlDevice.opened || winctrlBusy) return;
+    winctrlBusy = true;
+    try {
+      const frame = winctrlBuildFrame();
+      const signature = Array.from(frame).join(',');
+      if (signature === winctrlLastFrame) return;
+      let ptr = 0;
+      while (ptr < frame.length) {
+        const count = Math.min(63, frame.length - ptr);
+        const payload = new Uint8Array(63);
+        payload.set(frame.subarray(ptr, ptr + count));
+        await winctrlSendReport(0xF2, payload);
+        ptr += count;
+        await new Promise(resolve => setTimeout(resolve, WINCTRL_PACKET_PACING_MS));
+      }
+      winctrlLastFrame = signature;
+    } catch (error) {
+      console.error('[MCDU WINCTRL] Display write failed:', error);
+      winctrlSetStatus('WINCTRL write error — reconnect');
+    } finally {
+      winctrlBusy = false;
+    }
+  }
+
+  async function winctrlConnect() {
+    if (!navigator.hid) {
+      winctrlSetStatus('WebHID unavailable — use Chrome or Edge on HTTPS');
+      return;
+    }
+    try {
+      let devices = await navigator.hid.getDevices();
+      let device = devices.find(d => d.vendorId === WINCTRL_VID && d.productId === WINCTRL_PID);
+      if (!device) {
+        const selected = await navigator.hid.requestDevice({ filters: [{ vendorId: WINCTRL_VID, productId: WINCTRL_PID }] });
+        device = selected && selected[0];
+      }
+      if (!device) return;
+      if (!device.opened) await device.open();
+      winctrlDevice = device;
+      winctrlLastFrame = '';
+      winctrlAttachInputMonitor(device);
+      await winctrlInitialize();
+      await winctrlFlushFrame();
+      winctrlSetStatus('WINCTRL connected — display active; keypad reports monitored');
+      console.log('[MCDU WINCTRL] Connected:', device.productName || 'WINCTRL MCDU');
+    } catch (error) {
+      console.error('[MCDU WINCTRL] Connection failed:', error);
+      winctrlSetStatus('WINCTRL connection failed: ' + (error && error.message ? error.message : 'unknown error'));
+    }
+  }
+
+  function winctrlDisconnect() {
+    if (winctrlDevice) {
+      if (winctrlInputHandler) {
+        try { winctrlDevice.removeEventListener('inputreport', winctrlInputHandler); } catch (_) {}
+      }
+      try { winctrlDevice.close(); } catch (_) {}
+    }
+    winctrlInputHandler = null;
+    winctrlDevice = null;
+    winctrlLastFrame = '';
+    winctrlSetStatus('WINCTRL disconnected');
+  }
+
+  if (navigator.hid && navigator.hid.addEventListener) {
+    navigator.hid.addEventListener('disconnect', event => {
+      if (winctrlDevice && event.device === winctrlDevice) {
+        if (winctrlInputHandler) {
+          try { event.device.removeEventListener('inputreport', winctrlInputHandler); } catch (_) {}
+        }
+        winctrlInputHandler = null;
+        winctrlDevice = null;
+        winctrlLastFrame = '';
+        winctrlSetStatus('WINCTRL disconnected');
+      }
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // Open / close + toolbar button
   // ---------------------------------------------------------------------------
@@ -1654,6 +1907,24 @@
 
     // Prefer inserting among existing UI buttons rather than floating centre
     bottom.appendChild(btn);
+
+    const hw = document.createElement("button");
+    hw.id = "geofs-mcdu-winctrl-btn";
+    hw.type = "button";
+    hw.className = "mdl-button mdl-js-button geofs-f-standard-ui";
+    hw.textContent = "Connect WINCTRL";
+    hw.title = "Connect a WINCTRL / WinWing MCDU display using WebHID";
+    hw.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      winctrlConnect();
+    });
+    bottom.appendChild(hw);
+
+    const status = document.createElement("span");
+    status.id = "geofs-mcdu-winctrl-status";
+    status.textContent = "WINCTRL not connected";
+    status.style.cssText = "display:inline-block;margin:0 8px;font-size:11px;color:#ddd;vertical-align:middle;";
+    bottom.appendChild(status);
     return true;
   }
 
@@ -1664,7 +1935,7 @@
     if (addToolbarButton()) {
       buildPanel();
       document.addEventListener("keydown", onKeyDown, true);
-      console.log("[GeoFS Better MCDU] loaded v1.5.3 (FP + SimBrief + RandomJobs)");
+      console.log("[GeoFS Better MCDU] loaded v1.7.1 (A320 display + WINCTRL WebHID output/input diagnostics + fuel prediction + FP + SimBrief + RandomJobs)");
       publishTakeoffSpeeds();
       window.geofsMcdu = window.geofsMcdu || {};
       window.geofsMcdu.getTakeoffSpeeds = function () {
