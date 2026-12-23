@@ -6,7 +6,7 @@ It uses the real panel layout PNG and individual transparent button assets from 
 
 **Repository:** https://github.com/bruh0000-sad2/GeoFS-Better-MCDU  
 
-**Current script version:** 1.5.0
+**Current script version:** 1.5.1
 
 ---
 
@@ -215,11 +215,18 @@ Waypoints are copied from `geofs.flightPlan.waypointArray` into the MCDU **F-PLN
 
 Works with [SeaBus GeoFS-flightradar](https://github.com/seabus0316/GeoFS-flightradar) (receiver userscript).
 
-The radar reporter only **transmits** when `window.geofsFlightInfo` has:
+Compatible with SeaBus **GeoFS-flightradar receiver v1.9.7+** (loads `userscript.js` + `radarthing.js` from GitHub).
 
-- `departure`, `arrival`, `flightNo`
-- `confirmed: true`
-- optional `squawk`
+`window.geofsFlightInfo` fields used:
+
+| Field | Role |
+|-------|------|
+| `departure` / `arrival` | Required for `confirmed` (SeaBus Save logic) |
+| `flightNo` | Required by **radarthing** endpoint to send positions |
+| `squawk` | Optional |
+| `confirmed` | Set `true` when DEP+ARR are present |
+
+If WebSocket fails, the receiver’s **cannot connect?** button can switch to one-shot **HTTP** mode for the next reload.
 
 ### ATC COMM page
 
@@ -238,8 +245,9 @@ The radar reporter only **transmits** when `window.geofsFlightInfo` has:
 1. Install the Flight Radar **receiver** userscript and reload GeoFS.
 2. Load route (SimBrief / RJ / manual INIT).
 3. Open **ATC COMM**.
-4. Set squawk if needed.
-5. Press **4L** until status shows **LINKED / XMIT**.
+4. Set squawk if needed (optional).
+5. Press **4L** until status shows **LINKED / XMIT** (needs DEP + ARR + flight number).
+6. If the radar UI shows connection problems, use its **cannot connect?** → HTTP mode (one reload), then push again.
 
 Console:
 
@@ -330,7 +338,9 @@ Do not replace these with CSS-drawn keys if you want the panel to match the art.
 | SimBrief OK in MCDU but no GeoFS map legs | Open **NAV → Flight plan** once, then re-import. Console should show `GeoFS FP now has N waypoints`. |
 | GeoFS FP empty on **6L** | Load a plan in the stock NAV flight-plan panel first. |
 | ATC **RADAR NOT LOADED** | Install/enable the Flight Radar receiver userscript and reload. |
-| ATC **NEED DEP/ARR/FLT** | Fill FROM, TO, and flight number on INIT (or ATC), then **4L** again. |
+| ATC **NEED DEP/ARR** | Fill FROM and TO on INIT (or ATC), then **4L**. |
+| ATC **OK DEP/ARR — SET FLT** | Set flight number (INIT 3L or ATC 2R), then **4L** again. |
+| Flight Radar WS fails | Use receiver **cannot connect?** → HTTP mode, reload once. |
 | Buttons look white | Use the latest script (keys are transparent `<div>` overlays). |
 | Callouts ignore V speeds | Install Takeoff Callouts v1.6+ and set speeds on **PERF** before the takeoff roll. |
 
