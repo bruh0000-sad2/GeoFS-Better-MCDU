@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.4.0
+// @version      1.4.1
 // @description  Airbus-style MCDU overlay for GeoFS using real PNG layout and individual button assets. Basic pages, scratchpad, and toolbar launcher.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -208,13 +208,25 @@
   /** Import active Random Jobs flight into INIT + optionally build GeoFS FP. */
   function importFromRandomJobs(buildFp) {
     const rj = getRandomJobs();
-    if (!rj || !rj.flight || typeof rj.flight.getCurrent !== "function") {
+    if (!rj) {
       setMessage("NO RANDOM JOBS");
+      console.warn("[MCDU] geofs.randomJobs missing");
       return false;
     }
-    const job = rj.flight.getCurrent();
+    if (!rj.flight || typeof rj.flight.getCurrent !== "function") {
+      setMessage("RJ NO FLIGHT API");
+      console.warn("[MCDU] randomJobs.flight.getCurrent missing", rj);
+      return false;
+    }
+    let job = null;
+    try {
+      job = rj.flight.getCurrent();
+    } catch (e) {
+      console.warn("[MCDU] getCurrent threw", e);
+    }
     if (!job || (!job.orgn && !job.dest)) {
       setMessage("NO ACTIVE JOB");
+      console.warn("[MCDU] no active RJ job", job);
       return false;
     }
     if (job.orgn) state.from = String(job.orgn).toUpperCase();
@@ -228,8 +240,18 @@
       } catch (e) {
         console.warn("[MCDU] RJ generateFlightPlan failed", e);
       }
-      syncFromGeofsFlightPlan(false);
+      // give GeoFS a tick to refresh waypointArray
+      syncFromGeofsFlightPlan(true);
       state.fplnSource = "RandomJobs";
+      if (!state.fpln.length || state.fpln.length < 2) {
+        setFplnFromWaypoints(
+          [
+            { ident: state.from, lat: null, lon: null },
+            { ident: state.to, lat: null, lon: null },
+          ],
+          "RandomJobs"
+        );
+      }
     } else {
       setFplnFromWaypoints(
         [
@@ -240,6 +262,7 @@
       );
     }
     setMessage("RJ " + state.from + "/" + state.to);
+    renderScreen();
     return true;
   }
 
@@ -1020,32 +1043,64 @@
     }
 
     if (state.page === "INIT") {
-      if (key === "1R" && sp) {
-        // FROM/TO like LFPG/EGLL
-        const parts = sp.toUpperCase().split("/");
-        if (parts[0]) state.from = pad(parts[0], 4).trim();
-        if (parts[1]) state.to = pad(parts[1], 4).trim();
-        takeScratch();
+      // Imports (LSKs match cyan lines on INIT page)
+      if (key === "4L") {
+        importFromRandomJobs(true);
+        renderScreen();
+        return;
+      }
+      if (key === "5L") {
+        if (sp && !isClr && /[A-Za-z]/.test(sp)) {
+          importFromSimBrief(sp);
+          takeScratch();
+        } else {
+          importFromSimBrief();
+        }
+        renderScreen();
+        return;
+      }
+      if (key === "6L") {
+        syncFromGeofsFlightPlan(false);
+        renderScreen();
+        return;
+      }
+      // FROM/TO e.g. EGLL/LFPG
+      if (key === "1R") {
+        if (isClr) {
+          state.from = "----";
+          state.to = "----";
+          state.scratchpad = "";
+        } else if (sp) {
+          const parts = sp.toUpperCase().split("/");
+          if (parts[0]) state.from = parts[0].replace(/[^A-Z0-9]/g, "").slice(0, 4) || state.from;
+          if (parts[1]) state.to = parts[1].replace(/[^A-Z0-9]/g, "").slice(0, 4) || state.to;
+          takeScratch();
+        }
+        renderScreen();
         return;
       }
       if (key === "2L" || key === "2R") {
         if (isClr) { state.altn = "----"; state.scratchpad = ""; }
-        else if (sp) { state.altn = pad(sp.toUpperCase(), 4).trim(); takeScratch(); }
+        else if (sp) { state.altn = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); takeScratch(); }
+        renderScreen();
         return;
       }
       if (key === "3L") {
         if (isClr) { state.fltNbr = "------"; state.scratchpad = ""; }
-        else if (sp) { state.fltNbr = pad(sp.toUpperCase(), 8).trim(); takeScratch(); }
+        else if (sp) { state.fltNbr = sp.toUpperCase().slice(0, 8); takeScratch(); }
+        renderScreen();
         return;
       }
       if (key === "4R") {
         if (isClr) { state.costIndex = "---"; state.scratchpad = ""; }
-        else if (sp) { state.costIndex = pad(sp, 3).trim(); takeScratch(); }
+        else if (sp) { state.costIndex = sp.slice(0, 3); takeScratch(); }
+        renderScreen();
         return;
       }
       if (key === "5R") {
         if (isClr) { state.crzFl = "-----"; state.scratchpad = ""; }
-        else if (sp) { state.crzFl = pad(sp.toUpperCase(), 7).trim(); takeScratch(); }
+        else if (sp) { state.crzFl = sp.toUpperCase().slice(0, 7); takeScratch(); }
+        renderScreen();
         return;
       }
       if (key === "6R") {
@@ -1059,51 +1114,6 @@
       setMessage("DIRECT TO " + sp.toUpperCase());
       takeScratch();
       return;
-    }
-
-    // INIT page: import RJ / SimBrief / GeoFS FP
-    if (state.page === "INIT") {
-      if (key === "4L") {
-        importFromRandomJobs(true);
-        return;
-      }
-      if (key === "5L") {
-        if (sp && !isClr && !/^[0-9.]+$/.test(sp)) {
-          // typed username then press 5L
-          importFromSimBrief(sp);
-          takeScratch();
-        } else {
-          importFromSimBrief();
-        }
-        return;
-      }
-      if (key === "6L") {
-        syncFromGeofsFlightPlan(false);
-        return;
-      }
-      // FROM/TO on 1R: e.g. EGLL/LFPG
-      if (key === "1R" && sp && sp.includes("/")) {
-        const parts = sp.toUpperCase().split("/");
-        if (parts[0]) state.from = parts[0].slice(0, 4);
-        if (parts[1]) state.to = parts[1].slice(0, 4);
-        takeScratch();
-        return;
-      }
-      if (key === "3L" && sp && !isClr) {
-        state.fltNbr = sp.toUpperCase().slice(0, 8);
-        takeScratch();
-        return;
-      }
-      if (key === "4R" && sp && !isClr) {
-        state.costIndex = sp.slice(0, 3);
-        takeScratch();
-        return;
-      }
-      if (key === "5R" && sp && !isClr) {
-        state.crzFl = sp.toUpperCase().slice(0, 5);
-        takeScratch();
-        return;
-      }
     }
 
     if (state.page === "DATA") {
@@ -1268,7 +1278,7 @@
     if (addToolbarButton()) {
       buildPanel();
       document.addEventListener("keydown", onKeyDown, true);
-      console.log("[GeoFS Better MCDU] loaded v1.4.0 (FP + SimBrief + RandomJobs)");
+      console.log("[GeoFS Better MCDU] loaded v1.4.1 (FP + SimBrief + RandomJobs)");
       publishTakeoffSpeeds();
       window.geofsMcdu = window.geofsMcdu || {};
       window.geofsMcdu.getTakeoffSpeeds = function () {
