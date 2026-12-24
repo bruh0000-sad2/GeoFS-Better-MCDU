@@ -800,7 +800,7 @@
               if (!ident || !Number.isFinite(frequency) || frequency < 118 || frequency > 137.995) continue;
               rows.push({
                 code: ident,
-                service: String(cols[descIndex] || cols[typeIndex] || "COM").trim().toUpperCase().slice(0, 18),
+                service: String(cols[typeIndex] || cols[descIndex] || "COM").trim().toUpperCase().replace(/[_-]+/g, " ").slice(0, 18),
                 frequency: frequency.toFixed(3)
               });
             }
@@ -1061,7 +1061,7 @@
         title = ap ? "COM " + ap.code : "COM FREQUENCIES";
         rows[0] = { Ll: "AIRPORT", L: ap ? ap.code : "----", Lc: "cyan", Rl: "DIST", R: ap ? ap.distance.toFixed(1) + " NM" : "---" };
         if (state.comLoading) {
-          rows[1] = { Ll: "SKYVECTOR", L: "LOADING...", Lc: "amber" };
+          rows[1] = { Ll: "AIRPORT DB", L: "LOADING...", Lc: "amber" };
         } else if (!state.comFrequencies.length) {
           rows[1] = { Ll: "FREQUENCIES", L: "NOT AVAILABLE", Lc: "amber" };
         } else {
