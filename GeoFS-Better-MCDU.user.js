@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.8.7
+// @version      1.8.8
 // @description  Airbus-style GeoFS MCDU with nearby airport COM frequency lookup from an airport frequency database and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -158,10 +158,15 @@
     // INIT fields
     from: "----",
     to: "----",
+    coRoute: "------",
     altn: "----",
     fltNbr: "------",
     costIndex: "---",
     crzFl: "-----",
+    crzTemp: "---",
+    tropo: "36090",
+    gndTemp: "---",
+    wind: "HD000/000",
     // INIT FUEL PRED page — editable scratchpad fields (A320-style)
     fuelPred: {
       taxi: "0.2", zfw: "---.-", zfwcg: "--.-", trip: "--.-", tripTime: "----",
@@ -908,13 +913,14 @@
         break;
 
       case "INIT":
+        // INIT A — Airbus A320 field order and left/right LSK alignment.
         title = "INIT";
-        rows[0] = { Ll: "CO RTE", L: "##########", Lc: "cyan", Rl: "FROM/TO", R: state.from + "/" + state.to, Rc: "cyan" };
-        rows[1] = { Ll: "ALTN/CO RTE", L: "----------", Rl: "ALTN", R: state.altn, Rc: "cyan" };
-        rows[2] = { Ll: "FLT NBR", L: state.fltNbr, Lc: "cyan", Rl: "SRC", R: state.fplnSource };
-        rows[3] = { Ll: "IMPORT", L: "<RJ JOB", Lc: "cyan", Rl: "COST INDEX", R: state.costIndex, Rc: "cyan" };
-        rows[4] = { Ll: "IMPORT", L: "<SIMBRIEF", Lc: "cyan", Rl: "CRZ FL", R: state.crzFl, Rc: "cyan" };
-        rows[5] = { Ll: "IMPORT", L: "<GEOFS FP", Lc: "cyan", Rl: "ALIGN IRS", R: "ALIGN IRS*", Rc: "amber" };
+        rows[0] = { Ll: "CO RTE", L: state.coRoute || "□□□□□□", Lc: "amber", Rl: "FROM/TO", R: state.from + "/" + state.to, Rc: "amber" };
+        rows[1] = { Ll: "ALTN/CO RTE", L: state.altn + "/--------", Lc: "cyan", Rl: "", R: "INIT REQUEST*", Rc: "amber" };
+        rows[2] = { Ll: "FLT NBR", L: state.fltNbr, Lc: "cyan", Rl: "", R: "" };
+        rows[3] = { Ll: "", L: "", Rl: "WIND/TEMP>", R: "", Rc: "cyan" };
+        rows[4] = { Ll: "COST INDEX", L: state.costIndex, Lc: "cyan", Rl: "TROPO", R: state.tropo, Rc: "cyan" };
+        rows[5] = { Ll: "CRZ FL/TEMP", L: state.crzFl + "/" + state.crzTemp, Lc: "cyan", Rl: "GND TEMP", R: state.gndTemp, Rc: "cyan" };
         break;
 
       case "F-PLN":
@@ -1160,7 +1166,7 @@
         font-size: calc(var(--mcdu-w, 420px) * 0.0275);
         font-weight: 500;
         line-height: 1;
-        letter-spacing: 0;
+        letter-spacing: 0.035em;
         padding: 2.1% 2.4% 1.8%;
         box-sizing: border-box;
         overflow: hidden;
@@ -1222,6 +1228,7 @@
         color: #e6e8e5;
         font-size: 0.72em;
         font-weight: 500;
+        letter-spacing: 0.035em;
       }
       #geofs-mcdu-panel .mcdu-cell.data {
         color: #00df70;
@@ -1610,70 +1617,56 @@
     }
 
     if (state.page === "INIT") {
-      // Imports (LSKs match cyan lines on INIT page)
-      if (key === "4L") {
-        importFromRandomJobs(true);
-        renderScreen();
+      // INIT A field entry follows the physical Airbus left/right LSK positions.
+      if (key === "1L") {
+        if (isClr) { state.scratchpad = ""; setMessage("CO RTE CLR"); }
+        else if (sp) { state.coRoute = sp.toUpperCase().slice(0, 12); takeScratch(); }
         return;
       }
-      if (key === "5L") {
-        if (sp && !isClr && /[A-Za-z]/.test(sp)) {
-          importFromSimBrief(sp);
-          takeScratch();
-        } else {
-          importFromSimBrief();
-        }
-        renderScreen();
-        return;
-      }
-      if (key === "6L") {
-        syncFromGeofsFlightPlan(false);
-        renderScreen();
-        return;
-      }
-      // FROM/TO e.g. EGLL/LFPG
       if (key === "1R") {
-        if (isClr) {
-          state.from = "----";
-          state.to = "----";
-          state.scratchpad = "";
-        } else if (sp) {
+        if (isClr) { state.from = "----"; state.to = "----"; state.scratchpad = ""; }
+        else if (sp) {
           const parts = sp.toUpperCase().split("/");
           if (parts[0]) state.from = parts[0].replace(/[^A-Z0-9]/g, "").slice(0, 4) || state.from;
           if (parts[1]) state.to = parts[1].replace(/[^A-Z0-9]/g, "").slice(0, 4) || state.to;
           takeScratch();
         }
-        renderScreen();
-        return;
+        renderScreen(); return;
       }
-      if (key === "2L" || key === "2R") {
+      if (key === "2L") {
         if (isClr) { state.altn = "----"; state.scratchpad = ""; }
         else if (sp) { state.altn = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); takeScratch(); }
-        renderScreen();
-        return;
+        renderScreen(); return;
       }
+      if (key === "2R") { setMessage("INIT REQUEST"); return; }
       if (key === "3L") {
         if (isClr) { state.fltNbr = "------"; state.scratchpad = ""; }
-        else if (sp) { state.fltNbr = sp.toUpperCase().slice(0, 8); takeScratch(); }
-        renderScreen();
-        return;
+        else if (sp) { state.fltNbr = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); takeScratch(); }
+        renderScreen(); return;
+      }
+      if (key === "3R") { state.page = "WIND"; renderScreen(); return; }
+      if (key === "4L") {
+        if (isClr) { state.costIndex = "---"; state.scratchpad = ""; }
+        else if (sp) { const n = parseInt(sp, 10); if (Number.isFinite(n) && n >= 0 && n <= 999) { state.costIndex = String(n); takeScratch(); } else setMessage("FORMAT ERROR"); }
+        renderScreen(); return;
       }
       if (key === "4R") {
-        if (isClr) { state.costIndex = "---"; state.scratchpad = ""; }
-        else if (sp) { state.costIndex = sp.slice(0, 3); takeScratch(); }
-        renderScreen();
-        return;
+        if (isClr) { state.tropo = "36090"; state.scratchpad = ""; }
+        else if (sp) { state.tropo = sp.replace(/[^0-9]/g, "").slice(0, 5); takeScratch(); }
+        renderScreen(); return;
+      }
+      if (key === "5L") {
+        if (isClr) { state.crzFl = "-----"; state.crzTemp = "---"; state.scratchpad = ""; }
+        else if (sp) { const p = sp.toUpperCase().split("/"); if (p[0]) state.crzFl = p[0].slice(0, 5); if (p[1]) state.crzTemp = p[1].slice(0, 3); takeScratch(); }
+        renderScreen(); return;
       }
       if (key === "5R") {
-        if (isClr) { state.crzFl = "-----"; state.scratchpad = ""; }
-        else if (sp) { state.crzFl = sp.toUpperCase().slice(0, 7); takeScratch(); }
-        renderScreen();
-        return;
+        if (isClr) { state.gndTemp = "---"; state.scratchpad = ""; }
+        else if (sp) { state.gndTemp = sp.toUpperCase().slice(0, 3); takeScratch(); }
+        renderScreen(); return;
       }
-      if (key === "6R") {
-        setMessage("IRS ALIGN INIT");
-        return;
-      }
+      if (key === "6L") { state.page = "DATA"; renderScreen(); return; }
+      if (key === "6R") { setMessage("IRS ALIGN INIT"); return; }
       return;
     }
 
