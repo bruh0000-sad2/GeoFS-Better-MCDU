@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.9.1
-// @description  Airbus-style GeoFS MCDU with nearby airport COM frequency lookup from an airport frequency database and WINCTRL WebHID output.
+// @version      1.9.2
+// @description  Airbus-style GeoFS MCDU with INIT imports, flight plan tools, nearby airport COM frequency lookup, and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
 // @supportURL   https://github.com/bruh0000-sad2/GeoFS-Better-MCDU/issues
@@ -569,6 +569,13 @@
         console.log("[MCDU] SimBrief navlog fixes:", fixes.length, "usable wps:", wps.length);
         if (wps[0]) console.log("[MCDU] first wp", wps[0]);
 
+        if (!wps.length && origin && dest) {
+          wps.push(
+            { ident: String(origin).toUpperCase(), lat: null, lon: null, alt: "", spd: "" },
+            { ident: String(dest).toUpperCase(), lat: null, lon: null, alt: "", spd: "" }
+          );
+        }
+        if (!origin && !dest && !wps.length) throw new Error("OFP contains no usable route data");
         setFplnFromWaypoints(wps, "SimBrief");
         const n = tryPushToGeofsFlightPlan(wps);
         if (n > 0) {
@@ -685,8 +692,8 @@
       } catch (_e) {}
 
       const n = Array.isArray(fp.waypointArray) ? fp.waypointArray.length : 0;
-      console.log("[MCDU] GeoFS FP now has", n, "waypoints (pushed", mapped.length + ")");
-      return n || mapped.length;
+      console.log("[MCDU] GeoFS FP now has", n, "waypoints (attempted", mapped.length + ")");
+      return n >= mapped.length ? n : 0;
     } catch (e) {
       console.warn("[MCDU] push failed", e);
       return 0;
@@ -988,7 +995,7 @@
           rows[2] = { Ll: "TRIP", L: b.trip, Lc: "cyan", Rl: "RTE RSV", R: b.routeRsv, Rc: "cyan" };
           rows[3] = { Ll: "FINAL", L: b.final, Lc: "cyan", Rl: "MIN DEST FOB", R: b.minDest, Rc: "cyan" };
           rows[4] = { Ll: "ALTN", L: b.altn, Lc: "cyan", Rl: "EXTRA", R: b.extra, Rc: "cyan" };
-          rows[5] = { Ll: "", L: "", Rl: "", R: "" };
+          rows[5] = { Ll: "<IMPORT RJ", L: "RANDOM JOBS", Lc: "cyan", Rl: "IMPORT FP>", R: "GEOFS ROUTE", Rc: "cyan" };
           break;
         }
         const boxes = (value, count) => {
@@ -1004,7 +1011,7 @@
         };
         rows[1] = {
           Ll: "ALTN/CO RTE", L: (state.altn === "----" ? "----" : state.altn) + "/",
-          Lc: "white", Rl: "", R: "------------", Rc: "white"
+          Lc: "white", Rl: "", R: "SIMBRIEF>", Rc: "cyan"
         };
         rows[2] = { Ll: "FLT NBR", L: boxes(state.fltNbr, 8), Lc: "amber", Rl: "", R: "" };
         rows[3] = { Ll: "", L: "", Rl: "WIND/TEMP>", R: "", Rc: "white" };
@@ -1013,8 +1020,8 @@
           Rl: "TROPO", R: state.tropo, Rc: "cyan"
         };
         rows[5] = {
-          Ll: "CRZ FL/TEMP", L: state.crzFl + "/" + state.crzTemp, Lc: "white",
-          Rl: "GND TEMP", R: state.gndTemp, Rc: "white"
+          Ll: "<IMPORT RJ", L: "RANDOM JOBS", Lc: "cyan",
+          Rl: "IMPORT FP>", R: "GEOFS ROUTE", Rc: "cyan"
         };
         break;
       }
@@ -1730,6 +1737,21 @@
     if (state.page === "MCDU MENU") {
       if (key === "1L") { state.page = "INIT"; state.scratchpad = ""; return; }
       if (key === "6R") { state.page = "MCDU MENU"; return; }
+      return;
+    }
+
+    if (state.page === "INIT" && key === "2R") {
+      if (sp && !isClr) { importFromSimBrief(sp); takeScratch(); }
+      else importFromSimBrief();
+      return;
+    }
+    if (state.page === "INIT" && key === "6L") {
+      importFromRandomJobs(true);
+      return;
+    }
+    if (state.page === "INIT" && key === "6R") {
+      const ok = syncFromGeofsFlightPlan(false);
+      if (ok) setMessage("GEOFS FP IMPORTED");
       return;
     }
 
