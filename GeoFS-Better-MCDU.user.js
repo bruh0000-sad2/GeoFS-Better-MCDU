@@ -158,7 +158,7 @@
     // INIT fields
     from: "----",
     to: "----",
-    coRoute: "------",
+    coRoute: "--------",
     altn: "----",
     fltNbr: "------",
     costIndex: "---",
@@ -915,7 +915,7 @@
       case "INIT":
         // INIT A — Airbus A320 field order and left/right LSK alignment.
         title = "INIT";
-        rows[0] = { Ll: "CO RTE", L: state.coRoute || "□□□□□□", Lc: "amber", Rl: "FROM/TO", R: state.from + "/" + state.to, Rc: "amber" };
+        rows[0] = { Ll: "CO RTE", L: state.coRoute || "--------", Lc: "amber", Rl: "FROM/TO", R: state.from + "/" + state.to, Rc: "amber" };
         rows[1] = { Ll: "ALTN/CO RTE", L: state.altn + "/--------", Lc: "cyan", Rl: "", R: "INIT REQUEST*", Rc: "amber" };
         rows[2] = { Ll: "FLT NBR", L: state.fltNbr, Lc: "cyan", Rl: "", R: "" };
         rows[3] = { Ll: "", L: "", Rl: "WIND/TEMP>", R: "", Rc: "cyan" };
@@ -1644,7 +1644,7 @@
         else if (sp) { state.fltNbr = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); takeScratch(); }
         renderScreen(); return;
       }
-      if (key === "3R") { state.page = "WIND"; renderScreen(); return; }
+      if (key === "3R") { setMessage("WIND/TEMP PAGE"); return; }
       if (key === "4L") {
         if (isClr) { state.costIndex = "---"; state.scratchpad = ""; }
         else if (sp) { const n = parseInt(sp, 10); if (Number.isFinite(n) && n >= 0 && n <= 999) { state.costIndex = String(n); takeScratch(); } else setMessage("FORMAT ERROR"); }
