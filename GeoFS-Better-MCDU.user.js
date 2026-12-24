@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.8.2
+// @version      1.8.3
 // @description  Airbus-style GeoFS MCDU with nearby airport COM frequency lookup from an airport frequency database and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -16,6 +16,7 @@
 // @grant        unsafeWindow
 // @connect      skyvector.com
 // @connect      raw.githubusercontent.com
+// @connect      davidmegginson.github.io
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=geo-fs.com
 // ==/UserScript==
 
@@ -741,7 +742,7 @@
   }
 
   const AIRPORT_FREQUENCIES_CSV_URL =
-    "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airport-frequencies.csv";
+    "https://davidmegginson.github.io/ourairports-data/airport-frequencies.csv";
   let airportFrequencyRows = null;
   let airportFrequencyLoadPromise = null;
 
@@ -845,7 +846,7 @@
       if (!state.comFrequencies.length) setMessage("NO VHF COM FREQS");
     } catch (e) {
       console.warn("[MCDU] Airport frequency database lookup failed:", e);
-      setMessage("FREQUENCY DATA ERROR");
+      setMessage(("FREQ DATA " + (e && e.message ? e.message : "ERROR")).toUpperCase().slice(0, 24));
     } finally {
       state.comLoading = false;
       renderScreen();
