@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.7.4
-// @description  Repaired Airbus A320-style GeoFS MCDU with a fixed 14-line by 24-character display and WINCTRL WebHID output.
+// @version      1.8.0
+// @description  Airbus-style GeoFS MCDU with nearby SkyVector COM frequency lookup with a fixed 14-line by 24-character display and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
 // @supportURL   https://github.com/bruh0000-sad2/GeoFS-Better-MCDU/issues
@@ -12,7 +12,8 @@
 // @match        https://*.geo-fs.com/geofs.php*
 // @match        https://geo-fs.com/geofs.php*
 // @run-at       document-end
-// @grant        none
+// @grant        GM_xmlhttpRequest
+// @connect      skyvector.com
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=geo-fs.com
 // ==/UserScript==
 
@@ -173,6 +174,10 @@
     ],
     fplnScroll: 0,
     fplnSource: "—", // "GeoFS" | "SimBrief" | "RandomJobs" | "—"
+    comAirports: [],
+    comSelectedAirport: null,
+    comFrequencies: [],
+    comLoading: false,
   };
 
 
@@ -682,6 +687,143 @@
     return align === "right" ? sp + s : s + sp;
   }
 
+
+  // ---------------------------------------------------------------------------
+  // Nearby airport COM frequencies (SkyVector source)
+  // ---------------------------------------------------------------------------
+  function getAircraftLatLon() {
+    const g = window.geofs;
+    const lla = g && g.aircraft && g.aircraft.instance &&
+      (g.aircraft.instance.lastLlaLocation || g.aircraft.instance.llaLocation);
+    if (!lla || !Number.isFinite(Number(lla[0])) || !Number.isFinite(Number(lla[1]))) return null;
+    return { lat: Number(lla[0]), lon: Number(lla[1]) };
+  }
+
+  function distanceNm(a, b) {
+    const rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad;
+    const dLon = (b.lon - a.lon) * rad;
+    const x = Math.sin(dLat / 2) ** 2 +
+      Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+    return 3440.065 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+
+  function findNearbyAirports(limit) {
+    const g = window.geofs;
+    const pos = getAircraftLatLon();
+    const list = g && g.mainAirportList;
+    if (!pos || !list) return [];
+    return Object.keys(list).map(code => {
+      const ap = list[code];
+      if (!ap || !Number.isFinite(Number(ap[0])) || !Number.isFinite(Number(ap[1]))) return null;
+      return { code: String(code).toUpperCase(), lat: Number(ap[0]), lon: Number(ap[1]),
+        distance: distanceNm(pos, { lat: Number(ap[0]), lon: Number(ap[1]) }) };
+    }).filter(Boolean).sort((a, b) => a.distance - b.distance).slice(0, limit || 6);
+  }
+
+  function requestSkyVectorAirport(code) {
+    return new Promise((resolve, reject) => {
+      if (typeof GM_xmlhttpRequest !== "function") {
+        reject(new Error("Tampermonkey cross-origin request unavailable"));
+        return;
+      }
+      GM_xmlhttpRequest({
+        method: "GET",
+        url: "https://skyvector.com/airport/" + encodeURIComponent(code) + "/",
+        timeout: 15000,
+        onload: response => {
+          if (response.status < 200 || response.status >= 300) {
+            reject(new Error("SkyVector HTTP " + response.status));
+            return;
+          }
+          try {
+            const doc = new DOMParser().parseFromString(response.responseText, "text/html");
+            const text = (doc.body && doc.body.innerText || "").replace(/\r/g, "");
+            const start = text.indexOf("Airport Communications");
+            if (start < 0) throw new Error("No Airport Communications section");
+            let section = text.slice(start + "Airport Communications".length);
+            const end = section.search(/\n\s*(Remarks:|Nearby Navigation Aids|Airport Services)/i);
+            if (end >= 0) section = section.slice(0, end);
+            const lines = section.split("\n").map(x => x.trim()).filter(Boolean);
+            const frequencies = [];
+            const seen = new Set();
+            for (const line of lines) {
+              const matches = line.match(/\b(?:1[1-3]\d|[2-3]\d\d)\.\d{1,3}\b/g) || [];
+              const label = line.replace(/\b(?:1[1-3]\d|[2-3]\d\d)\.\d{1,3}\b/g, " ").replace(/[|:;]/g, " ").replace(/\s+/g, " ").trim();
+              for (const raw of matches) {
+                const freq = Number(raw).toFixed(3);
+                const key = label + "|" + freq;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                frequencies.push({ service: (label || "COM").slice(0, 18), frequency: freq });
+              }
+            }
+            resolve(frequencies);
+          } catch (e) { reject(e); }
+        },
+        onerror: () => reject(new Error("SkyVector request failed")),
+        ontimeout: () => reject(new Error("SkyVector request timed out"))
+      });
+    });
+  }
+
+  async function loadComAirport(airport) {
+    if (!airport) return;
+    state.comSelectedAirport = airport;
+    state.comFrequencies = [];
+    state.comLoading = true;
+    state.page = "COM FREQUENCIES";
+    renderScreen();
+    try {
+      const frequencies = await requestSkyVectorAirport(airport.code);
+      state.comFrequencies = frequencies.filter(x => Number(x.frequency) >= 118 && Number(x.frequency) <= 137.995);
+      if (!state.comFrequencies.length) setMessage("NO VHF COM FREQS");
+    } catch (e) {
+      console.warn("[MCDU] SkyVector frequency lookup failed:", e);
+      setMessage("SKYVECTOR LOOKUP FAILED");
+    } finally {
+      state.comLoading = false;
+      renderScreen();
+    }
+  }
+
+  function tuneNativeCom(frequency) {
+    const freq = Number(frequency);
+    if (!Number.isFinite(freq) || freq < 118 || freq > 137.995) {
+      setMessage("INVALID COM FREQ");
+      return false;
+    }
+    // GeoFS 4.0 COM UI may expose its active frequency as a native input.
+    const selectors = [
+      '.geofs-com-frequency input',
+      '.geofs-radio-com input',
+      'input[name="COMFrequency"]',
+      'input[name="COM1Frequency"]',
+      'input[name="COM1"]',
+      'input[data-radio="COM"]'
+    ];
+    let input = null;
+    for (const selector of selectors) {
+      input = document.querySelector(selector);
+      if (input) break;
+    }
+    if (!input) {
+      setMessage("GEOfS COM CONTROL NOT FOUND");
+      console.warn("[MCDU] Native COM input not found; no frequency changed.");
+      return false;
+    }
+    const value = freq.toFixed(3);
+    input.focus();
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value");
+    if (setter && setter.set) setter.set.call(input, value);
+    else input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.dispatchEvent(new Event("blur", { bubbles: true }));
+    setMessage("COM SET " + value);
+    return true;
+  }
+
   function pageLines() {
     // Returns array of 14 lines (title + 12 content slots conceptually + scratchpad handled separate)
     // We render 6 left label/data pairs and 6 right label/data pairs in a fixed grid.
@@ -824,7 +966,7 @@
         rows[1] = { Ll: "FROM/TO", L: dep + "/" + arr, Lc: "cyan", Rl: "FLT NBR", R: flt, Rc: "cyan" };
         rows[2] = { Ll: "SQUAWK", L: sq, Lc: "cyan", Rl: "", R: "OPEN ATC>" };
         rows[3] = { Ll: "", L: "<PUSH TO RADAR", Lc: "cyan", Rl: "", R: "FETCH FP>" };
-        rows[4] = { Ll: "", L: "<SYNC MCDU→FR", Lc: "cyan", Rl: "", R: "" };
+        rows[4] = { Ll: "", L: "<SYNC MCDU→FR", Lc: "cyan", Rl: "", R: "NEARBY COM>" };
         rows[5] = { Ll: "", L: "<RETURN", Rl: "", R: "" };
         break;
       }
@@ -1450,6 +1592,37 @@
       return;
     }
 
+
+    if (state.page === "COM AIRPORTS") {
+      if (key === "6L") { state.page = "ATC COMM"; return; }
+      const index = key === "1L" ? 0 : key === "1R" ? 1 : key === "2L" ? 2 :
+        key === "2R" ? 3 : key === "3L" ? 4 : key === "3R" ? 5 : -1;
+      if (index >= 0) {
+        const airport = state.comAirports[index];
+        if (airport) loadComAirport(airport);
+        return;
+      }
+      if (key === "4L") { state.comAirports = findNearbyAirports(6); renderScreen(); return; }
+      return;
+    }
+
+    if (state.page === "COM FREQUENCIES") {
+      if (key === "6L") { state.page = "COM AIRPORTS"; return; }
+      if (key === "6R") {
+        if (state.comSelectedAirport) loadComAirport(state.comSelectedAirport);
+        return;
+      }
+      const index = key === "1L" ? 0 : key === "1R" ? 1 : key === "2L" ? 2 :
+        key === "2R" ? 3 : key === "3L" ? 4 : key === "3R" ? 5 :
+        key === "4L" ? 6 : key === "4R" ? 7 : key === "5L" ? 8 : key === "5R" ? 9 : -1;
+      if (index >= 0) {
+        const item = state.comFrequencies[index];
+        if (item) tuneNativeCom(item.frequency);
+        return;
+      }
+      return;
+    }
+
     if (state.page === "ATC COMM") {
       // 1L SQUAWK entry
       if (key === "1L" || key === "3L") {
@@ -1520,7 +1693,7 @@
         }
         return;
       }
-      // 4R fetch from GeoFS FP first/last
+      // 5R nearby airports and published COM frequencies\n      if (key === "5R") {\n        state.comAirports = findNearbyAirports(6);\n        state.page = "COM AIRPORTS";\n        renderScreen();\n        return;\n      }\n      // 4R fetch from GeoFS FP first/last
       if (key === "4R") {
         const fp = getGeofsFlightPlan();
         const arr = fp && Array.isArray(fp.waypointArray) ? fp.waypointArray : [];
@@ -1931,7 +2104,7 @@
     if (addToolbarButton()) {
       buildPanel();
       document.addEventListener("keydown", onKeyDown, true);
-      console.log("[GeoFS Better MCDU] loaded v1.7.1 (A320 display + WINCTRL WebHID output/input diagnostics + fuel prediction + FP + SimBrief + RandomJobs)");
+      console.log("[GeoFS Better MCDU] loaded v1.8.0 (A320 display + WINCTRL WebHID output/input diagnostics + fuel prediction + FP + SimBrief + RandomJobs)");
       publishTakeoffSpeeds();
       window.geofsMcdu = window.geofsMcdu || {};
       window.geofsMcdu.getTakeoffSpeeds = function () {
