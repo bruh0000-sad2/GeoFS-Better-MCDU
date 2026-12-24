@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.8.6
+// @version      1.8.7
 // @description  Airbus-style GeoFS MCDU with nearby airport COM frequency lookup from an airport frequency database and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -1730,9 +1730,12 @@
         if (state.comSelectedAirport) loadComAirport(state.comSelectedAirport);
         return;
       }
-      const index = key === "1L" ? 0 : key === "1R" ? 1 : key === "2L" ? 2 :
-        key === "2R" ? 3 : key === "3L" ? 4 : key === "3R" ? 5 :
-        key === "4L" ? 6 : key === "4R" ? 7 : key === "5L" ? 8 : key === "5R" ? 9 : -1;
+      // Row 1 is airport information, so frequency selection starts at 2L/2R.
+      // Each visible frequency row maps directly to its matching LSK pair.
+      const index = key === "2L" ? 0 : key === "2R" ? 1 :
+        key === "3L" ? 2 : key === "3R" ? 3 :
+        key === "4L" ? 4 : key === "4R" ? 5 :
+        key === "5L" ? 6 : key === "5R" ? 7 : -1;
       if (index >= 0) {
         const item = state.comFrequencies[index];
         if (item) tuneNativeCom(item.frequency);
