@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.8.8
+// @version      1.8.9
 // @description  Airbus-style GeoFS MCDU with nearby airport COM frequency lookup from an airport frequency database and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -912,16 +912,36 @@
         rows[5] = { Ll: "", L: "", Rl: "", R: "RETURN>" };
         break;
 
-      case "INIT":
-        // INIT A — Airbus A320 field order and left/right LSK alignment.
+      case "INIT": {
+        // INIT A — layout matched to the supplied A320 MCDU reference.
         title = "INIT";
-        rows[0] = { Ll: "CO RTE", L: state.coRoute || "--------", Lc: "amber", Rl: "FROM/TO", R: state.from + "/" + state.to, Rc: "amber" };
-        rows[1] = { Ll: "ALTN/CO RTE", L: state.altn + "/--------", Lc: "cyan", Rl: "", R: "INIT REQUEST*", Rc: "amber" };
-        rows[2] = { Ll: "FLT NBR", L: state.fltNbr, Lc: "cyan", Rl: "", R: "" };
-        rows[3] = { Ll: "", L: "", Rl: "WIND/TEMP>", R: "", Rc: "cyan" };
-        rows[4] = { Ll: "COST INDEX", L: state.costIndex, Lc: "cyan", Rl: "TROPO", R: state.tropo, Rc: "cyan" };
-        rows[5] = { Ll: "CRZ FL/TEMP", L: state.crzFl + "/" + state.crzTemp, Lc: "cyan", Rl: "GND TEMP", R: state.gndTemp, Rc: "cyan" };
+        const boxes = (value, count) => {
+          const v = String(value || "").trim();
+          return (!v || /^[-_]+$/.test(v)) ? "▯".repeat(count) : v;
+        };
+        const fromTo = (state.from === "----" && state.to === "----")
+          ? "▯▯▯▯/▯▯▯▯"
+          : (state.from + "/" + state.to);
+        rows[0] = {
+          Ll: "CO RTE", L: boxes(state.coRoute, 10), Lc: "amber",
+          Rl: "FROM/TO", R: fromTo, Rc: "amber"
+        };
+        rows[1] = {
+          Ll: "ALTN/CO RTE", L: (state.altn === "----" ? "----" : state.altn) + "/",
+          Lc: "white", Rl: "", R: "------------", Rc: "white"
+        };
+        rows[2] = { Ll: "FLT NBR", L: boxes(state.fltNbr, 8), Lc: "amber", Rl: "", R: "" };
+        rows[3] = { Ll: "", L: "", Rl: "WIND/TEMP>", R: "", Rc: "white" };
+        rows[4] = {
+          Ll: "COST INDEX", L: state.costIndex, Lc: "white",
+          Rl: "TROPO", R: state.tropo, Rc: "cyan"
+        };
+        rows[5] = {
+          Ll: "CRZ FL/TEMP", L: state.crzFl + "/" + state.crzTemp, Lc: "white",
+          Rl: "GND TEMP", R: state.gndTemp, Rc: "white"
+        };
         break;
+      }
 
       case "F-PLN":
         title = "FROM " + (state.from || "----");
@@ -1665,8 +1685,8 @@
         else if (sp) { state.gndTemp = sp.toUpperCase().slice(0, 3); takeScratch(); }
         renderScreen(); return;
       }
-      if (key === "6L") { state.page = "DATA"; renderScreen(); return; }
-      if (key === "6R") { setMessage("IRS ALIGN INIT"); return; }
+      // Bottom LSK pair is intentionally blank on the reference INIT page.
+      if (key === "6L" || key === "6R") return;
       return;
     }
 
