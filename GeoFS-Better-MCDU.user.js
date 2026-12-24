@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.9.2
+// @version      1.9.3
 // @description  Airbus-style GeoFS MCDU with INIT imports, flight plan tools, nearby airport COM frequency lookup, and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -1014,14 +1014,14 @@
           Lc: "white", Rl: "", R: "SIMBRIEF>", Rc: "cyan"
         };
         rows[2] = { Ll: "FLT NBR", L: boxes(state.fltNbr, 8), Lc: "amber", Rl: "", R: "" };
-        rows[3] = { Ll: "", L: "", Rl: "WIND/TEMP>", R: "", Rc: "white" };
+        rows[3] = { Ll: "", L: "", Rl: "IMPORT FP>", R: "GEOFS ROUTE", Rc: "cyan" };
         rows[4] = {
           Ll: "COST INDEX", L: state.costIndex, Lc: "white",
           Rl: "TROPO", R: state.tropo, Rc: "cyan"
         };
         rows[5] = {
-          Ll: "<IMPORT RJ", L: "RANDOM JOBS", Lc: "cyan",
-          Rl: "IMPORT FP>", R: "GEOFS ROUTE", Rc: "cyan"
+          Ll: "CRZ FL/TEMP", L: state.crzFl + "/" + state.crzTemp, Lc: "white",
+          Rl: "GND TEMP", R: state.gndTemp, Rc: "white"
         };
         break;
       }
@@ -1745,11 +1745,16 @@
       else importFromSimBrief();
       return;
     }
-    if (state.page === "INIT" && key === "6L") {
+    if (state.page === "INIT" && key === "3R") {
+      const ok = syncFromGeofsFlightPlan(false);
+      if (ok) setMessage("GEOFS FP IMPORTED");
+      return;
+    }
+    if (state.page === "INIT" && state.initPage === "B" && key === "6L") {
       importFromRandomJobs(true);
       return;
     }
-    if (state.page === "INIT" && key === "6R") {
+    if (state.page === "INIT" && state.initPage === "B" && key === "6R") {
       const ok = syncFromGeofsFlightPlan(false);
       if (ok) setMessage("GEOFS FP IMPORTED");
       return;
