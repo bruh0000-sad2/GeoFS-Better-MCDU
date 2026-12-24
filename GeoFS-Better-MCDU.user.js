@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.9.0
+// @version      1.9.1
 // @description  Airbus-style GeoFS MCDU with nearby airport COM frequency lookup from an airport frequency database and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -184,6 +184,9 @@
       { name: "PRESENT POS", time: "", spd: "", alt: "", lat: null, lon: null },
     ],
     fplnScroll: 0,
+    secFpln: [],
+    secFplnScroll: 0,
+    dirTarget: "",
     fplnSource: "—", // "GeoFS" | "SimBrief" | "RandomJobs" | "—"
     comAirports: [],
     comSelectedAirport: null,
@@ -727,6 +730,25 @@
     return null;
   }
 
+  function bearingDeg(a, b) {
+    const rad = Math.PI / 180;
+    const p1 = a.lat * rad, p2 = b.lat * rad, dl = (b.lon - a.lon) * rad;
+    const y = Math.sin(dl) * Math.cos(p2);
+    const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+
+  function getGroundSpeedKt() {
+    const g = getGeoFSGlobal();
+    const a = g && g.aircraft && g.aircraft.instance;
+    const candidates = [a && a.groundSpeed, a && a.groundspeed, a && a.speed, g && g.animation && g.animation.values && g.animation.values.groundSpeed];
+    for (const value of candidates) {
+      const n = Number(value);
+      if (Number.isFinite(n) && n >= 0 && n < 1000) return n > 300 ? n / 1.852 : n;
+    }
+    return null;
+  }
+
   function distanceNm(a, b) {
     const rad = Math.PI / 180;
     const dLat = (b.lat - a.lat) * rad;
@@ -898,6 +920,47 @@
     return true;
   }
 
+  function computeProgress() {
+    const pos = getAircraftLatLon();
+    const valid = state.fpln.filter(w => Number.isFinite(w.lat) && Number.isFinite(w.lon));
+    if (!pos || !valid.length) return null;
+    let nextIndex = valid.findIndex(w => distanceNm(pos, w) > 0.5);
+    if (nextIndex < 0) nextIndex = valid.length - 1;
+    const next = valid[nextIndex];
+    let remaining = distanceNm(pos, next);
+    for (let i = nextIndex; i < valid.length - 1; i++) remaining += distanceNm(valid[i], valid[i + 1]);
+    const speed = getGroundSpeedKt();
+    const mins = speed && speed > 20 ? remaining / speed * 60 : null;
+    const eta = mins == null ? "--:--" : new Date(Date.now() + mins * 60000).toISOString().slice(11, 16);
+    return { next: next.name, bearing: Math.round(bearingDeg(pos, next)), distNext: distanceNm(pos, next), dest: valid[valid.length - 1].name, distDest: remaining, eta, speed };
+  }
+
+  function routeToNative(legs) {
+    const mapped = (legs || []).filter(w => Number.isFinite(Number(w.lat)) && Number.isFinite(Number(w.lon))).map(w => ({
+      ident: String(w.name || w.ident || "FIX").toUpperCase().slice(0, 12),
+      lat: Number(w.lat), lon: Number(w.lon), alt: w.alt == null ? "" : w.alt,
+      spd: w.spd == null ? "" : String(w.spd), type: "FIX"
+    }));
+    if (mapped.length < 1) return 0;
+    return tryPushToGeofsFlightPlan(mapped);
+  }
+
+  function activateDirectTo(ident) {
+    const target = String(ident || "").trim().toUpperCase();
+    const index = state.fpln.findIndex(w => w.name.toUpperCase() === target);
+    if (index < 0) { setMessage("NOT IN F-PLN"); return false; }
+    const pos = getAircraftLatLon();
+    const rest = state.fpln.slice(index).map(w => ({...w}));
+    const route = pos ? [{ name: "PRESENT POS", lat: pos.lat, lon: pos.lon, alt: "", spd: "" }, ...rest] : rest;
+    const pushed = routeToNative(route);
+    if (!pushed) { setMessage("NO GEOFS POSITION/FP"); return false; }
+    setFplnFromWaypoints(route, "DIR TO");
+    state.fplnScroll = 0;
+    state.page = "F-PLN";
+    setMessage("DIR TO " + target + " INSERTED");
+    return true;
+  }
+
   function pageLines() {
     // Returns array of 14 lines (title + 12 content slots conceptually + scratchpad handled separate)
     // We render 6 left label/data pairs and 6 right label/data pairs in a fixed grid.
@@ -996,21 +1059,24 @@
         }
         break;
 
-      case "PROG":
+      case "PROG": {
         title = "PROGRESS";
-        rows[0] = { Ll: "CRZ", L: "FL---", Rl: "OPT/MAX", R: "FL---/FL---" };
-        rows[1] = { Ll: "", L: "", Rl: "", R: "" };
-        rows[2] = { Ll: "DIST", L: "----.-", Rl: "UTC", R: "--:--" };
-        rows[3] = { Ll: "TO", L: "----", Rl: "", R: "" };
-        rows[4] = { Ll: "DIST", L: "----.-", Rl: "UTC", R: "--:--" };
-        rows[5] = { Ll: "DEST", L: state.to || "----", Rl: "EFOB", R: "--.-" };
+        const p = computeProgress();
+        const gs = p && p.speed != null ? String(Math.round(p.speed)) : "---";
+        rows[0] = { Ll: "CRZ FL", L: state.crzFl || "-----", Rl: "GS", R: gs, Rc: "green" };
+        rows[1] = { Ll: "NEXT WPT", L: p ? p.next : "----", Rl: "BRG", R: p ? String(p.bearing).padStart(3,"0") + "°" : "---°" };
+        rows[2] = { Ll: "DIST", L: p ? p.distNext.toFixed(1) + " NM" : "---.-", Rl: "UTC", R: p ? new Date().toISOString().slice(11,16) : "--:--" };
+        rows[3] = { Ll: "DEST", L: p ? p.dest : (state.to || "----"), Rl: "TTG", R: p ? p.eta : "--:--" };
+        rows[4] = { Ll: "DIST TO DEST", L: p ? p.distDest.toFixed(1) + " NM" : "---.-", Rl: "GS", R: gs };
+        rows[5] = { Ll: "POSITION", L: getAircraftLatLon() ? "NAV VALID" : "NOT AVAILABLE", Lc: getAircraftLatLon() ? "green" : "amber", Rl: "EFOB", R: "--.-" };
         break;
+      }
 
       case "DIR":
         title = "DIR TO";
-        rows[0] = { Ll: "WAYPOINT", L: "[    ]", Rl: "", R: "" };
-        rows[1] = { Ll: "", L: "", Rl: "", R: "" };
-        rows[5] = { Ll: "", L: "", Rl: "", R: "INSERT*" };
+        rows[0] = { Ll: "WAYPOINT", L: state.dirTarget || "[    ]", Lc: "cyan", Rl: "", R: "" };
+        rows[1] = { Ll: "FROM", L: "PRESENT POS", Rl: "TO", R: state.dirTarget || "-----" };
+        rows[5] = { Ll: "", L: "<F-PLN", Rl: "", R: "INSERT*" };
         break;
 
       case "DATA":
@@ -1045,12 +1111,17 @@
         break;
       }
 
-      case "SEC F-PLN":
+      case "SEC F-PLN": {
         title = "SEC F-PLN";
-        rows[0] = { Ll: "", L: "*COPY ACTIVE", Rl: "", R: "" };
-        rows[1] = { Ll: "", L: "*SEC INDEX", Rl: "", R: "" };
-        rows[5] = { Ll: "", L: "<RETURN", Rl: "", R: "" };
+        rows[0] = { Ll: "", L: "<COPY ACTIVE", Lc: "cyan", Rl: "", R: "ACTIVATE>" };
+        rows[1] = { Ll: "", L: "<DELETE SEC", Lc: "cyan", Rl: "LEGS", R: String(state.secFpln.length) };
+        for (let i = 0; i < 3; i++) {
+          const w = state.secFpln[state.secFplnScroll + i];
+          if (w) rows[i + 2] = { Ll: "", L: w.name, Lc: "cyan", Rl: w.spd || "", R: w.alt || "" };
+        }
+        rows[5] = { Ll: "<RETURN", L: "", Rl: "", R: "PAGE>" };
         break;
+      }
 
       case "ATC COMM": {
         title = "ATC COMM";
@@ -1620,6 +1691,13 @@
         if (state.page === "F-PLN") {
           if (b.arg === "up") state.fplnScroll = Math.max(0, state.fplnScroll - 1);
           if (b.arg === "down") state.fplnScroll = Math.min(Math.max(0, state.fpln.length - 6), state.fplnScroll + 1);
+        } else if (state.page === "SEC F-PLN") {
+          if (b.arg === "up") state.secFplnScroll = Math.max(0, state.secFplnScroll - 1);
+          if (b.arg === "down") state.secFplnScroll = Math.min(Math.max(0, state.secFpln.length - 3), state.secFplnScroll + 1);
+        } else if (b.arg === "left" || b.arg === "right") {
+          const pages = ["DIR","PROG","PERF","INIT","DATA","F-PLN","RAD NAV","FUEL PRED","SEC F-PLN","ATC COMM","MCDU MENU","AIRPORT"];
+          const i = Math.max(0, pages.indexOf(state.page));
+          state.page = pages[(i + (b.arg === "right" ? 1 : pages.length - 1)) % pages.length];
         }
         break;
       case "brt":
@@ -1629,7 +1707,8 @@
         state.brightness = Math.max(0.4, state.brightness - 0.1);
         break;
       case "ovfy":
-        setMessage("OVFY NOT AVAIL");
+        if (state.page === "F-PLN") setMessage("OVFY: SELECT LEG FIRST");
+        else setMessage("OVFY NOT AVAILABLE HERE");
         break;
       case "noop":
       default:
@@ -1752,9 +1831,19 @@
       }
     }
 
-    if (state.page === "DIR" && key === "1L" && sp) {
-      setMessage("DIRECT TO " + sp.toUpperCase());
-      takeScratch();
+    if (state.page === "DIR") {
+      if (key === "1L" && sp && !isClr) {
+        state.dirTarget = sp.toUpperCase().trim();
+        takeScratch();
+        renderScreen();
+        return;
+      }
+      if (key === "6R" || (key === "6L" && state.dirTarget)) {
+        if (state.dirTarget) activateDirectTo(state.dirTarget);
+        else setMessage("ENTER WAYPOINT");
+        return;
+      }
+      if (key === "6L") { state.page = "F-PLN"; return; }
       return;
     }
 
@@ -1943,14 +2032,46 @@
       }
     }
 
+    if (state.page === "SEC F-PLN") {
+      if (key === "1L") {
+        state.secFpln = state.fpln.map(w => ({...w}));
+        setMessage("SEC F-PLN COPIED");
+        return;
+      }
+      if (key === "1R") {
+        if (!state.secFpln.length) { setMessage("NO SEC F-PLN"); return; }
+        const old = state.fpln.map(w => ({...w}));
+        state.fpln = state.secFpln.map(w => ({...w}));
+        state.secFpln = old;
+        state.fplnSource = "SEC F-PLN";
+        const n = routeToNative(state.fpln);
+        setMessage(n ? "SEC F-PLN ACTIVATED" : "ROUTE NOT PUSHED");
+        state.page = "F-PLN";
+        return;
+      }
+      if (key === "2L") { state.secFpln = []; setMessage("SEC F-PLN DELETED"); return; }
+      if (key === "6L") { state.page = "MCDU MENU"; return; }
+      return;
+    }
+
     if (state.page === "F-PLN") {
-      // simple: insert waypoint name into first empty
-      if (sp && !isClr) {
-        const idx = state.fplnScroll + parseInt(key[0], 10) - 1;
-        if (state.fpln[idx]) {
-          state.fpln[idx].name = sp.toUpperCase().slice(0, 10);
-          takeScratch();
-        }
+      const row = parseInt(key[0], 10) - 1;
+      const idx = state.fplnScroll + row;
+      if (sp && !isClr && row >= 0 && row < 6) {
+        const existing = state.fpln[idx];
+        if (!existing) { setMessage("NO WAYPOINT"); return; }
+        const replacement = sp.toUpperCase().trim();
+        const match = state.fpln.find(w => w.name.toUpperCase() === replacement);
+        if (!match) { setMessage("WPT NOT IN DB"); return; }
+        state.fpln[idx] = {...match};
+        const n = routeToNative(state.fpln);
+        takeScratch();
+        setMessage(n ? "F-PLN UPDATED" : "ROUTE NOT PUSHED");
+      } else if (isClr && row >= 0 && row < 6 && state.fpln[idx]) {
+        state.fpln.splice(idx, 1);
+        routeToNative(state.fpln);
+        state.scratchpad = "";
+        setMessage("WPT DELETED");
       }
       return;
     }
