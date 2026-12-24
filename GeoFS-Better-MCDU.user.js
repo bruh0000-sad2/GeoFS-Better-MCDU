@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.8.9
+// @version      1.9.0
 // @description  Airbus-style GeoFS MCDU with nearby airport COM frequency lookup from an airport frequency database and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -155,6 +155,9 @@
     v1: null,
     vr: null,
     v2: null,
+    // INIT page selector: INIT key toggles between INIT A and INIT B.
+    initPage: "A",
+    initB: { zfw: "---.-", zfwcg: "--.-", block: "--.-", taxi: "0.2", trip: "--.-", routeRsv: "5.0", final: "--.-", minDest: "--.-", altn: "--.-", extra: "--.-" },
     // INIT fields
     from: "----",
     to: "----",
@@ -913,8 +916,18 @@
         break;
 
       case "INIT": {
-        // INIT A — layout matched to the supplied A320 MCDU reference.
-        title = "INIT";
+        // INIT A / INIT B — Airbus two-page INIT sequence.
+        title = state.initPage === "B" ? "INIT B" : "INIT";
+        if (state.initPage === "B") {
+          const b = state.initB;
+          rows[0] = { Ll: "ZFW/ZFWCG", L: b.zfw + "/" + b.zfwcg, Lc: "cyan", Rl: "BLOCK", R: b.block, Rc: "cyan" };
+          rows[1] = { Ll: "FUEL PLANNING", L: "", Lc: "white", Rl: "TAXI", R: b.taxi, Rc: "cyan" };
+          rows[2] = { Ll: "TRIP", L: b.trip, Lc: "cyan", Rl: "RTE RSV", R: b.routeRsv, Rc: "cyan" };
+          rows[3] = { Ll: "FINAL", L: b.final, Lc: "cyan", Rl: "MIN DEST FOB", R: b.minDest, Rc: "cyan" };
+          rows[4] = { Ll: "ALTN", L: b.altn, Lc: "cyan", Rl: "EXTRA", R: b.extra, Rc: "cyan" };
+          rows[5] = { Ll: "", L: "", Rl: "", R: "" };
+          break;
+        }
         const boxes = (value, count) => {
           const v = String(value || "").trim();
           return (!v || /^[-_]+$/.test(v)) ? "▯".repeat(count) : v;
@@ -1592,7 +1605,12 @@
         }
         break;
       case "page":
-        state.page = b.arg;
+        if (b.arg === "INIT" && state.page === "INIT") {
+          state.initPage = state.initPage === "A" ? "B" : "A";
+        } else {
+          state.page = b.arg;
+          if (b.arg === "INIT") state.initPage = "A";
+        }
         state.message = "";
         break;
       case "lsk":
@@ -1633,6 +1651,23 @@
     if (state.page === "MCDU MENU") {
       if (key === "1L") { state.page = "INIT"; state.scratchpad = ""; return; }
       if (key === "6R") { state.page = "MCDU MENU"; return; }
+      return;
+    }
+
+    if (state.page === "INIT" && state.initPage === "B") {
+      const map = { "1L": ["zfw", "zfwcg"], "1R": ["block"], "2R": ["taxi"], "3L": ["trip"], "3R": ["routeRsv"], "4L": ["final"], "4R": ["minDest"], "5L": ["altn"], "5R": ["extra"] };
+      const fields = map[key];
+      if (fields) {
+        if (isClr) {
+          fields.forEach(field => state.initB[field] = field === "taxi" ? "0.2" : (field === "routeRsv" ? "5.0" : (field === "zfwcg" ? "--.-" : "---.-")));
+          state.scratchpad = "";
+        } else if (sp) {
+          const parts = sp.toUpperCase().split("/");
+          fields.forEach((field, i) => { const v = (parts[i] || (i === 0 ? parts[0] : "")).replace(/[^A-Z0-9.\-]/g, ""); if (v) state.initB[field] = v.slice(0, 5); });
+          takeScratch();
+        }
+        renderScreen();
+      }
       return;
     }
 
