@@ -971,6 +971,47 @@
         break;
       }
 
+
+      case "COM AIRPORTS": {
+        title = "NEARBY COM AIRPORTS";
+        const airports = state.comAirports.length ? state.comAirports : findNearbyAirports(6);
+        if (!state.comAirports.length) state.comAirports = airports;
+        if (!airports.length) {
+          rows[0] = { Ll: "POSITION", L: "NOT READY", Lc: "amber" };
+        } else {
+          rows.forEach((row, i) => {
+            const left = airports[i * 2];
+            const right = airports[i * 2 + 1];
+            if (left) rows[i] = { Ll: left.code, L: left.distance.toFixed(1) + " NM", Lc: "cyan" };
+            if (right) { rows[i].Rl = right.code; rows[i].R = right.distance.toFixed(1) + " NM"; rows[i].Rc = "cyan"; }
+          });
+        }
+        rows[5].Ll = "<RETURN";
+        break;
+      }
+
+      case "COM FREQUENCIES": {
+        const ap = state.comSelectedAirport;
+        title = ap ? "COM " + ap.code : "COM FREQUENCIES";
+        rows[0] = { Ll: "AIRPORT", L: ap ? ap.code : "----", Lc: "cyan", Rl: "DIST", R: ap ? ap.distance.toFixed(1) + " NM" : "---" };
+        if (state.comLoading) {
+          rows[1] = { Ll: "SKYVECTOR", L: "LOADING...", Lc: "amber" };
+        } else if (!state.comFrequencies.length) {
+          rows[1] = { Ll: "FREQUENCIES", L: "NOT AVAILABLE", Lc: "amber" };
+        } else {
+          for (let i = 0; i < 5; i++) {
+            const a = state.comFrequencies[i * 2];
+            const b = state.comFrequencies[i * 2 + 1];
+            const row = {};
+            if (a) { row.Ll = a.service.slice(0, 10); row.L = a.frequency; row.Lc = "cyan"; }
+            if (b) { row.Rl = b.service.slice(0, 10); row.R = b.frequency; row.Rc = "cyan"; }
+            rows[i + 1] = row;
+          }
+        }
+        rows[5] = { Ll: "<AIRPORTS", L: "", Rl: "REFRESH", R: ">" };
+        break;
+      }
+
       case "AIRPORT":
         title = "AIRPORT";
         rows[0] = { Ll: "DEP", L: state.from || "----", Rl: "ARR", R: state.to || "----" };
@@ -1693,7 +1734,14 @@
         }
         return;
       }
-      // 5R nearby airports and published COM frequencies\n      if (key === "5R") {\n        state.comAirports = findNearbyAirports(6);\n        state.page = "COM AIRPORTS";\n        renderScreen();\n        return;\n      }\n      // 4R fetch from GeoFS FP first/last
+      // 5R nearby airports and published COM frequencies
+      if (key === "5R") {
+        state.comAirports = findNearbyAirports(6);
+        state.page = "COM AIRPORTS";
+        renderScreen();
+        return;
+      }
+      // 4R fetch from GeoFS FP first/last
       if (key === "4R") {
         const fp = getGeofsFlightPlan();
         const arr = fp && Array.isArray(fp.waypointArray) ? fp.waypointArray : [];
