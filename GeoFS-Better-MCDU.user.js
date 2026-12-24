@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.8.3
+// @version      1.8.6
 // @description  Airbus-style GeoFS MCDU with nearby airport COM frequency lookup from an airport frequency database and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -1065,12 +1065,23 @@
         } else if (!state.comFrequencies.length) {
           rows[1] = { Ll: "FREQUENCIES", L: "NOT AVAILABLE", Lc: "amber" };
         } else {
-          for (let i = 0; i < 5; i++) {
+          // Keep the COM page on the standard 14-row MCDU grid:
+          // title + six label/data pairs + scratchpad. Row 0 is airport info,
+          // rows 1-4 hold up to eight frequencies, and row 5 is the footer.
+          for (let i = 0; i < 4; i++) {
             const a = state.comFrequencies[i * 2];
             const b = state.comFrequencies[i * 2 + 1];
             const row = {};
-            if (a) { row.Ll = a.service.slice(0, 10); row.L = a.frequency; row.Lc = "cyan"; }
-            if (b) { row.Rl = b.service.slice(0, 10); row.R = b.frequency; row.Rc = "cyan"; }
+            if (a) {
+              row.Ll = a.service.slice(0, 12);
+              row.L = a.frequency;
+              row.Lc = "cyan";
+            }
+            if (b) {
+              row.Rl = b.service.slice(0, 12);
+              row.R = b.frequency;
+              row.Rc = "cyan";
+            }
             rows[i + 1] = row;
           }
         }
