@@ -781,7 +781,7 @@
             return;
           }
           try {
-            const lines = String(response.responseText || "").replace(/^\\uFEFF/, "").split(/\\r?\\n/);
+            const lines = String(response.responseText || "").replace(/^\uFEFF/, "").split(/\r?\n/);
             if (!lines.length) throw new Error("Airport frequency database is empty");
             const header = parseCsvLine(lines.shift()).map(x => x.trim().toLowerCase());
             const identIndex = header.indexOf("airport_ident");
