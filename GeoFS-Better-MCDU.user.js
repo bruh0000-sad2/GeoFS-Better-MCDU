@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.8.1
-// @description  Airbus-style GeoFS MCDU with nearby SkyVector COM frequency lookup with a fixed 14-line by 24-character display and WINCTRL WebHID output.
+// @version      1.8.2
+// @description  Airbus-style GeoFS MCDU with nearby airport COM frequency lookup from an airport frequency database and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
 // @supportURL   https://github.com/bruh0000-sad2/GeoFS-Better-MCDU/issues
@@ -15,6 +15,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // @connect      skyvector.com
+// @connect      raw.githubusercontent.com
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=geo-fs.com
 // ==/UserScript==
 
@@ -739,49 +740,95 @@
     }).filter(Boolean).sort((a, b) => a.distance - b.distance).slice(0, limit || 6);
   }
 
-  function requestSkyVectorAirport(code) {
-    return new Promise((resolve, reject) => {
+  const AIRPORT_FREQUENCIES_CSV_URL =
+    "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airport-frequencies.csv";
+  let airportFrequencyRows = null;
+  let airportFrequencyLoadPromise = null;
+
+  function parseCsvLine(line) {
+    const fields = [];
+    let value = "";
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (quoted && line[i + 1] === '"') { value += '"'; i++; }
+        else quoted = !quoted;
+      } else if (ch === "," && !quoted) {
+        fields.push(value); value = "";
+      } else value += ch;
+    }
+    fields.push(value);
+    return fields;
+  }
+
+  function loadAirportFrequencyDatabase() {
+    if (airportFrequencyRows) return Promise.resolve(airportFrequencyRows);
+    if (airportFrequencyLoadPromise) return airportFrequencyLoadPromise;
+    airportFrequencyLoadPromise = new Promise((resolve, reject) => {
       if (typeof GM_xmlhttpRequest !== "function") {
         reject(new Error("Tampermonkey cross-origin request unavailable"));
         return;
       }
       GM_xmlhttpRequest({
         method: "GET",
-        url: "https://skyvector.com/airport/" + encodeURIComponent(code) + "/",
-        timeout: 15000,
+        url: AIRPORT_FREQUENCIES_CSV_URL,
+        timeout: 30000,
         onload: response => {
           if (response.status < 200 || response.status >= 300) {
-            reject(new Error("SkyVector HTTP " + response.status));
+            reject(new Error("Airport frequency database HTTP " + response.status));
             return;
           }
           try {
-            const doc = new DOMParser().parseFromString(response.responseText, "text/html");
-            const text = (doc.body && doc.body.innerText || "").replace(/\r/g, "");
-            const start = text.indexOf("Airport Communications");
-            if (start < 0) throw new Error("No Airport Communications section");
-            let section = text.slice(start + "Airport Communications".length);
-            const end = section.search(/\n\s*(Remarks:|Nearby Navigation Aids|Airport Services)/i);
-            if (end >= 0) section = section.slice(0, end);
-            const lines = section.split("\n").map(x => x.trim()).filter(Boolean);
-            const frequencies = [];
-            const seen = new Set();
-            for (const line of lines) {
-              const matches = line.match(/\b(?:1[1-3]\d|[2-3]\d\d)\.\d{1,3}\b/g) || [];
-              const label = line.replace(/\b(?:1[1-3]\d|[2-3]\d\d)\.\d{1,3}\b/g, " ").replace(/[|:;]/g, " ").replace(/\s+/g, " ").trim();
-              for (const raw of matches) {
-                const freq = Number(raw).toFixed(3);
-                const key = label + "|" + freq;
-                if (seen.has(key)) continue;
-                seen.add(key);
-                frequencies.push({ service: (label || "COM").slice(0, 18), frequency: freq });
-              }
+            const lines = String(response.responseText || "").replace(/^\\uFEFF/, "").split(/\\r?\\n/);
+            if (!lines.length) throw new Error("Airport frequency database is empty");
+            const header = parseCsvLine(lines.shift()).map(x => x.trim().toLowerCase());
+            const identIndex = header.indexOf("airport_ident");
+            const typeIndex = header.indexOf("type");
+            const descIndex = header.indexOf("description");
+            const freqIndex = header.indexOf("frequency_mhz");
+            if ([identIndex, typeIndex, freqIndex].some(x => x < 0)) {
+              throw new Error("Airport frequency CSV columns are missing");
             }
-            resolve(frequencies);
-          } catch (e) { reject(e); }
+            const rows = [];
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              const cols = parseCsvLine(line);
+              const ident = String(cols[identIndex] || "").trim().toUpperCase();
+              const frequency = Number(cols[freqIndex]);
+              if (!ident || !Number.isFinite(frequency) || frequency < 118 || frequency > 137.995) continue;
+              rows.push({
+                code: ident,
+                service: String(cols[descIndex] || cols[typeIndex] || "COM").trim().toUpperCase().slice(0, 18),
+                frequency: frequency.toFixed(3)
+              });
+            }
+            airportFrequencyRows = rows;
+            console.log("[MCDU] Airport frequency database loaded:", rows.length, "VHF entries");
+            resolve(rows);
+          } catch (error) { reject(error); }
         },
-        onerror: () => reject(new Error("SkyVector request failed")),
-        ontimeout: () => reject(new Error("SkyVector request timed out"))
+        onerror: () => reject(new Error("Airport frequency database request failed")),
+        ontimeout: () => reject(new Error("Airport frequency database request timed out"))
       });
+    }).catch(error => {
+      airportFrequencyLoadPromise = null;
+      throw error;
+    });
+    return airportFrequencyLoadPromise;
+  }
+
+  async function requestAirportFrequencies(code) {
+    const ident = String(code || "").trim().toUpperCase();
+    if (!ident) return [];
+    const rows = await loadAirportFrequencyDatabase();
+    const matched = rows.filter(row => row.code === ident);
+    const seen = new Set();
+    return matched.filter(row => {
+      const key = row.service + "|" + row.frequency;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
     });
   }
 
@@ -793,12 +840,12 @@
     state.page = "COM FREQUENCIES";
     renderScreen();
     try {
-      const frequencies = await requestSkyVectorAirport(airport.code);
-      state.comFrequencies = frequencies.filter(x => Number(x.frequency) >= 118 && Number(x.frequency) <= 137.995);
+      const frequencies = await requestAirportFrequencies(airport.code);
+      state.comFrequencies = frequencies;
       if (!state.comFrequencies.length) setMessage("NO VHF COM FREQS");
     } catch (e) {
-      console.warn("[MCDU] SkyVector frequency lookup failed:", e);
-      setMessage("SKYVECTOR LOOKUP FAILED");
+      console.warn("[MCDU] Airport frequency database lookup failed:", e);
+      setMessage("FREQUENCY DATA ERROR");
     } finally {
       state.comLoading = false;
       renderScreen();
