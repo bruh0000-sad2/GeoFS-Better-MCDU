@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      1.8.0
+// @version      1.8.1
 // @description  Airbus-style GeoFS MCDU with nearby SkyVector COM frequency lookup with a fixed 14-line by 24-character display and WINCTRL WebHID output.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -13,6 +13,7 @@
 // @match        https://geo-fs.com/geofs.php*
 // @run-at       document-end
 // @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
 // @connect      skyvector.com
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=geo-fs.com
 // ==/UserScript==
@@ -691,12 +692,29 @@
   // ---------------------------------------------------------------------------
   // Nearby airport COM frequencies (SkyVector source)
   // ---------------------------------------------------------------------------
+  function getGeoFSGlobal() {
+    // Tampermonkey runs granted scripts in an isolated world; GeoFS lives in the page world.
+    try {
+      if (typeof unsafeWindow !== "undefined" && unsafeWindow.geofs) return unsafeWindow.geofs;
+    } catch (_) {}
+    return window.geofs || null;
+  }
+
   function getAircraftLatLon() {
-    const g = window.geofs;
-    const lla = g && g.aircraft && g.aircraft.instance &&
-      (g.aircraft.instance.lastLlaLocation || g.aircraft.instance.llaLocation);
-    if (!lla || !Number.isFinite(Number(lla[0])) || !Number.isFinite(Number(lla[1]))) return null;
-    return { lat: Number(lla[0]), lon: Number(lla[1]) };
+    const g = getGeoFSGlobal();
+    const aircraft = g && g.aircraft && g.aircraft.instance;
+    if (!aircraft) return null;
+    const candidates = [aircraft.lastLlaLocation, aircraft.llaLocation,
+      aircraft.location, aircraft.lla];
+    for (const lla of candidates) {
+      if (!lla || lla.length < 2) continue;
+      const lat = Number(lla[0]);
+      const lon = Number(lla[1]);
+      if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+        return { lat, lon };
+      }
+    }
+    return null;
   }
 
   function distanceNm(a, b) {
@@ -709,7 +727,7 @@
   }
 
   function findNearbyAirports(limit) {
-    const g = window.geofs;
+    const g = getGeoFSGlobal();
     const pos = getAircraftLatLon();
     const list = g && g.mainAirportList;
     if (!pos || !list) return [];
