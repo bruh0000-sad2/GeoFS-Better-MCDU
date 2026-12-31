@@ -1305,7 +1305,7 @@
           Ll: "ALTN/CO RTE", L: (state.altn === "----" || !state.altn ? "----" : state.altn) + "/",
           Lc: "white", Rl: "INIT", R: "REQUEST*", Rc: "cyan"
         };
-        rows[2] = { Ll: "FLT NBR", L: flt, Lc: isEmpty(state.fltNbr) ? "amber" : "cyan", Rl: "", R: "" };
+        rows[2] = { Ll: "FLT NBR", L: flt, Lc: isEmpty(state.fltNbr) ? "amber" : "cyan", Rl: "WIND", R: "REQUEST*", Rc: "cyan" };
         rows[3] = blank();
         rows[4] = {
           Ll: "COST INDEX", L: isEmpty(state.costIndex) ? "---" : state.costIndex, Lc: "cyan",
@@ -2324,7 +2324,7 @@
     }
 
     if (state.page === "DATA") {
-      if (key === "1L") {
+      if (key === "2L") {
         const choices = ["SIMBRIEF", "GEOFS", "RANDOM JOBS"];
         const typed = sp.toUpperCase().replace(/[^A-Z ]/g, "").trim();
         if (!isClr && typed) {
@@ -2353,7 +2353,7 @@
         }
         return;
       }
-      if (key === "4L") {
+      if (key === "5L") {
         if (state.dispatchSource === "SIMBRIEF") importFromSimBrief();
         else if (state.dispatchSource === "GEOFS") {
           const ok = syncFromGeofsFlightPlan(false);
