@@ -600,6 +600,13 @@
       spd: w.spd,
     }));
     setFplnFromWaypoints(wps, "GeoFS");
+    // Airbus INIT FROM/TO comes from the first and last usable flight-plan legs.
+    if (wps.length >= 2) {
+      const dep = String(wps[0].ident || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+      const dest = String(wps[wps.length - 1].ident || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+      if (dep) state.from = dep;
+      if (dest) state.to = dest;
+    }
     if (!silent) setMessage("FP " + wps.length + " LEGS");
     return true;
   }
@@ -2112,7 +2119,22 @@
         else if (sp) { state.altn = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); takeScratch(); }
         renderScreen(); return;
       }
-      if (key === "2R") { setMessage("INIT REQUEST*"); return; }
+      if (key === "2R") {
+        // INIT REQUEST* loads the selected dispatch into the INIT FROM/TO fields.
+        setMessage("INIT REQUEST*");
+        if (state.dispatchSource === "SIMBRIEF") {
+          importFromSimBrief();
+        } else if (state.dispatchSource === "GEOFS") {
+          const ok = syncFromGeofsFlightPlan(false);
+          if (ok) setMessage("INIT " + state.from + "/" + state.to);
+          else setMessage("NO GEOFS FP");
+          renderScreen();
+        } else if (state.dispatchSource === "RANDOM JOBS") {
+          const ok = importFromRandomJobs(false);
+          if (!ok) renderScreen();
+        }
+        return;
+      }
       if (key === "3L") {
         if (isClr) { state.fltNbr = "------"; state.scratchpad = ""; }
         else if (sp) { state.fltNbr = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); takeScratch(); }
