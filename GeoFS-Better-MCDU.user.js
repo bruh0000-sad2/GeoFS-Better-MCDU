@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      2.2.1
+// @version      2.2.2
 // @description  A320-faithful GeoFS MCDU — correct colour model (white/cyan/green/amber), fully interactive INIT/PERF/F-PLN/DIR/PROG/RAD NAV, SimBrief navlog → native FP, COM, WINCTRL.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -2209,7 +2209,7 @@
         if (isClr) { state.costIndex = "---"; state.scratchpad = ""; }
         else if (sp) {
           const n = parseInt(sp, 10);
-          if (Number.isFinite(n) && n >= 0 && n <= 999 && /^\\d{1,3}$/.test(sp)) {
+          if (Number.isFinite(n) && n >= 0 && n <= 999 && /^[0-9]{1,3}$/.test(sp)) {
             state.costIndex = String(n);
             takeScratch();
           } else {
@@ -2223,7 +2223,7 @@
         else if (sp) { state.tropo = sp.replace(/[^0-9]/g, "").slice(0, 5); takeScratch(); }
         renderScreen(); return;
       }
-      if (key === "5L") {
+      if (key === "6L") {
         if (isClr) { state.crzFl = "-----"; state.crzTemp = "---"; state.scratchpad = ""; }
         else if (sp) { const p = sp.toUpperCase().split("/"); if (p[0]) state.crzFl = p[0].slice(0, 5); if (p[1]) state.crzTemp = p[1].slice(0, 3); takeScratch(); }
         renderScreen(); return;
@@ -2234,7 +2234,7 @@
         renderScreen(); return;
       }
       // Bottom LSK pair is intentionally blank on the reference INIT page.
-      if (key === "6L" || key === "6R") return;
+      if (key === "6R") return;
       return;
     }
 
@@ -2932,7 +2932,7 @@
     if (addToolbarButton()) {
       buildPanel();
       document.addEventListener("keydown", onKeyDown, true);
-      console.log("[GeoFS Better MCDU] loaded v2.2.0 (A320 colour model + interactive INIT/PERF/RAD NAV + SimBrief + WINCTRL)");
+      console.log("[GeoFS Better MCDU] loaded v2.2.2 (A320 colour model + interactive INIT/PERF/RAD NAV + SimBrief + WINCTRL)");
       publishTakeoffSpeeds();
       window.geofsMcdu = window.geofsMcdu || {};
       window.geofsMcdu.getTakeoffSpeeds = function () {
