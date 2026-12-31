@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      2.2.0
+// @version      2.2.1
 // @description  A320-faithful GeoFS MCDU — correct colour model (white/cyan/green/amber), fully interactive INIT/PERF/F-PLN/DIR/PROG/RAD NAV, SimBrief navlog → native FP, COM, WINCTRL.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -2205,9 +2205,17 @@
         renderScreen(); return;
       }
       if (key === "3R") { setMessage("WIND REQUEST*"); return; }
-      if (key === "4L") {
+      if (key === "5L") {
         if (isClr) { state.costIndex = "---"; state.scratchpad = ""; }
-        else if (sp) { const n = parseInt(sp, 10); if (Number.isFinite(n) && n >= 0 && n <= 999) { state.costIndex = String(n); takeScratch(); } else setMessage("FORMAT ERROR"); }
+        else if (sp) {
+          const n = parseInt(sp, 10);
+          if (Number.isFinite(n) && n >= 0 && n <= 999 && /^\\d{1,3}$/.test(sp)) {
+            state.costIndex = String(n);
+            takeScratch();
+          } else {
+            setMessage("FORMAT ERROR");
+          }
+        }
         renderScreen(); return;
       }
       if (key === "4R") {
