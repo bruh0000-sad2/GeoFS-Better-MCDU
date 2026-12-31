@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      2.1.0
+// @version      2.2.0
 // @description  A320-faithful GeoFS MCDU — correct colour model (white/cyan/green/amber), fully interactive INIT/PERF/F-PLN/DIR/PROG/RAD NAV, SimBrief navlog → native FP, COM, WINCTRL.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -211,6 +211,8 @@
     comSelectedAirport: null,
     comFrequencies: [],
     comLoading: false,
+    maintenancePage: "INDEX",
+    maintenanceTest: "READY",
   };
 
 
@@ -1274,6 +1276,40 @@
         rows[5] = { Ll: "", L: "", Rl: "", R: "RETURN>" };
         break;
 
+      case "MAINTENANCE":
+        title = state.maintenancePage === "INDEX" ? "MAINTENANCE MENU" : "MAINTENANCE " + state.maintenancePage;
+        if (state.maintenancePage === "INDEX") {
+          rows[0] = { Ll: "MCDU IDENT", L: "<DISPLAY", Lc: "cyan", Rl: "STATUS", R: "OPERATIONAL", Rc: "green" };
+          rows[1] = { Ll: "BITE REPORT", L: "<VIEW", Lc: "cyan", Rl: "KEY TEST", R: "START>", Rc: "cyan" };
+          rows[2] = { Ll: "DISPLAY TEST", L: "<START", Lc: "cyan", Rl: "SOFTWARE", R: "GEOFS SIM", Rc: "green" };
+          rows[3] = { Ll: "FLIGHT DATA", L: "<STATUS", Lc: "cyan", Rl: "DISPATCH", R: state.dispatchSource || "NONE", Rc: "green" };
+          rows[5] = { Ll: "", L: "<RETURN", Lc: "cyan", Rl: "", R: "" };
+        } else if (state.maintenancePage === "IDENT") {
+          rows[0] = { Ll: "EQUIPMENT", L: "MCDU 1", Rl: "TYPE", R: "SIMULATED" };
+          rows[1] = { Ll: "MANUFACTURER", L: "SPERRY", Rl: "AIRCRAFT", R: "A320 STYLE" };
+          rows[2] = { Ll: "SOFTWARE", L: "GEOFS MCDU", Rl: "VERSION", R: "2.2.0" };
+          rows[3] = { Ll: "DISPLAY", L: "ONLINE", Lc: "green", Rl: "INPUT", R: "ONLINE", Rc: "green" };
+          rows[5] = { Ll: "", L: "<BACK", Lc: "cyan" };
+        } else if (state.maintenancePage === "BITE") {
+          rows[0] = { Ll: "BITE STATUS", L: "SIMULATED", Lc: "green", Rl: "FAULTS", R: "0" };
+          rows[1] = { Ll: "DISPLAY", L: "NO FAULT", Lc: "green", Rl: "KEY INPUT", R: "NO FAULT", Rc: "green" };
+          rows[2] = { Ll: "FLIGHT PLAN", L: state.fpln.length ? "DATA PRESENT" : "NO DATA", Lc: state.fpln.length ? "green" : "amber", Rl: "SOURCE", R: state.fplnSource || "—" };
+          rows[3] = { Ll: "LAST CHECK", L: "POWER-UP", Rl: "RESULT", R: "PASS", Rc: "green" };
+          rows[5] = { Ll: "", L: "<BACK", Lc: "cyan" };
+        } else if (state.maintenancePage === "DISPLAY") {
+          rows[0] = { Ll: "DISPLAY TEST", L: "SIMULATED", Lc: "green", Rl: "RESULT", R: state.maintenanceTest, Rc: "green" };
+          rows[1] = { Ll: "COLOUR", L: "WHT/CYN/GRN", Rl: "BRIGHTNESS", R: Math.round(state.brightness * 100) + "%" };
+          rows[2] = { Ll: "PIXELS", L: "NOT HARDWARE", Rl: "STATUS", R: "VISUAL ONLY", Rc: "amber" };
+          rows[3] = { Ll: "NOTE", L: "GEOFS SIM ONLY", Lc: "amber" };
+          rows[5] = { Ll: "", L: "<BACK", Lc: "cyan" };
+        } else if (state.maintenancePage === "KEY TEST") {
+          rows[0] = { Ll: "KEY TEST", L: "SIMULATED", Lc: "green", Rl: "LAST KEY", R: state.maintenanceTest };
+          rows[1] = { Ll: "INPUT", L: "MCDU KEYS", Rl: "STATUS", R: "ACTIVE", Rc: "green" };
+          rows[2] = { Ll: "NOTE", L: "PRESS A KEY", Lc: "cyan", Rl: "TO EXIT", R: "BACK>" };
+          rows[5] = { Ll: "", L: "<BACK", Lc: "cyan" };
+        }
+        break;
+
       case "INIT": {
         // INIT A / INIT B — Airbus two-page INIT sequence (A320 colour rules).
         // Amber = mandatory empty boxes; cyan = pilot-modifiable; green = computed.
@@ -2070,7 +2106,35 @@
 
     if (state.page === "MCDU MENU") {
       if (key === "1L") { state.page = "INIT"; state.scratchpad = ""; return; }
+      if (key === "6R" && sp.toUpperCase() === "SPERRY") {
+        state.page = "MAINTENANCE";
+        state.maintenancePage = "INDEX";
+        state.scratchpad = "";
+        state.message = "";
+        renderScreen();
+        return;
+      }
       if (key === "6R") { state.page = "MCDU MENU"; return; }
+      return;
+    }
+
+    if (state.page === "MAINTENANCE") {
+      if (key === "6L") {
+        if (state.maintenancePage === "INDEX") state.page = "MCDU MENU";
+        else state.maintenancePage = "INDEX";
+        state.scratchpad = "";
+        renderScreen();
+        return;
+      }
+      if (state.maintenancePage === "INDEX") {
+        if (key === "1L") state.maintenancePage = "IDENT";
+        else if (key === "2L") state.maintenancePage = "BITE";
+        else if (key === "3L") { state.maintenancePage = "DISPLAY"; state.maintenanceTest = "PASS"; }
+        else if (key === "2R") { state.maintenancePage = "KEY TEST"; state.maintenanceTest = "WAIT"; }
+      } else if (state.maintenancePage === "KEY TEST") {
+        state.maintenanceTest = key;
+      }
+      renderScreen();
       return;
     }
 
@@ -2563,6 +2627,10 @@
     if (tag === "INPUT" || tag === "TEXTAREA") return;
 
     const k = e.key;
+    if (state.page === "MAINTENANCE" && state.maintenancePage === "KEY TEST" && k.length === 1) {
+      state.maintenanceTest = k.toUpperCase();
+      renderScreen();
+    }
     if (k.length === 1 && /[A-Za-z0-9.\/ \-]/.test(k)) {
       e.preventDefault();
       e.stopPropagation();
@@ -2856,7 +2924,7 @@
     if (addToolbarButton()) {
       buildPanel();
       document.addEventListener("keydown", onKeyDown, true);
-      console.log("[GeoFS Better MCDU] loaded v2.0.0 (A320 colour model + interactive INIT/PERF/RAD NAV + SimBrief + WINCTRL)");
+      console.log("[GeoFS Better MCDU] loaded v2.2.0 (A320 colour model + interactive INIT/PERF/RAD NAV + SimBrief + WINCTRL)");
       publishTakeoffSpeeds();
       window.geofsMcdu = window.geofsMcdu || {};
       window.geofsMcdu.getTakeoffSpeeds = function () {
