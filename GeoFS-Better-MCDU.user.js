@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GeoFS Better MCDU (Airbus-style)
 // @namespace    https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
-// @version      2.0.0
+// @version      2.1.0
 // @description  A320-faithful GeoFS MCDU — correct colour model (white/cyan/green/amber), fully interactive INIT/PERF/F-PLN/DIR/PROG/RAD NAV, SimBrief navlog → native FP, COM, WINCTRL.
 // @author       bruh0000-sad2 + community
 // @homepageURL  https://github.com/bruh0000-sad2/GeoFS-Better-MCDU
@@ -196,6 +196,7 @@
     },
     // SimBrief
     simbriefUser: localStorage.getItem("geofsMcduSimbriefUser") || "",
+    dispatchSource: localStorage.getItem("geofsMcduDispatchSource") || "SIMBRIEF",
     squawk: localStorage.getItem("geofsMcduSquawk") || "2000",
     // Flight plan legs shown on F-PLN
     fpln: [
@@ -1288,7 +1289,7 @@
           rows[2] = { Ll: "TRIP/TIME", L: (isEmpty(b.trip) ? "---.-" : b.trip) + "/----", Lc: "green", Rl: "RTE RSV/%", R: b.routeRsv, Rc: "cyan" };
           rows[3] = { Ll: "ALTN/TIME", L: (isEmpty(b.altn) ? "---.-" : b.altn) + "/----", Lc: "green", Rl: "FINAL/TIME", R: (isEmpty(b.final) ? "---.-" : b.final) + "/0030", Rc: "cyan" };
           rows[4] = { Ll: "MIN DEST FOB", L: isEmpty(b.minDest) ? "---.-" : b.minDest, Lc: "green", Rl: "EXTRA/TIME", R: (isEmpty(b.extra) ? "---.-" : b.extra) + "/----", Rc: "cyan" };
-          rows[5] = { Ll: "<IMPORT RJ", L: "", Lc: "cyan", Rl: "IMPORT FP>", R: "", Rc: "cyan" };
+          rows[5] = blank();
           break;
         }
         // INIT A
@@ -1304,8 +1305,8 @@
           Ll: "ALTN/CO RTE", L: (state.altn === "----" || !state.altn ? "----" : state.altn) + "/",
           Lc: "white", Rl: "INIT", R: "REQUEST*", Rc: "cyan"
         };
-        rows[2] = { Ll: "FLT NBR", L: flt, Lc: isEmpty(state.fltNbr) ? "amber" : "cyan", Rl: "", R: "SIMBRIEF>", Rc: "cyan" };
-        rows[3] = { Ll: "", L: "", Rl: "IMPORT FP>", R: "", Rc: "cyan" };
+        rows[2] = { Ll: "FLT NBR", L: flt, Lc: isEmpty(state.fltNbr) ? "amber" : "cyan", Rl: "", R: "" };
+        rows[3] = blank();
         rows[4] = {
           Ll: "COST INDEX", L: isEmpty(state.costIndex) ? "---" : state.costIndex, Lc: "cyan",
           Rl: "TROPO", R: state.tropo, Rc: "cyan"
@@ -1390,10 +1391,10 @@
       case "DATA":
         title = "DATA INDEX";
         rows[0] = { Ll: "", L: "<A/C STATUS", Rl: "", R: "POSITION>" };
-        rows[1] = { Ll: "", L: "<IMPORT RJ", Lc: "cyan", Rl: "", R: "SIMBRIEF>" };
-        rows[2] = { Ll: "", L: "<IMPORT FP", Lc: "cyan", Rl: "", R: "SET SB USER>" };
-        rows[3] = { Ll: "SB USER", L: state.simbriefUser || "------", Rl: "", R: "" };
-        rows[4] = { Ll: "FP SRC", L: state.fplnSource, Rl: "LEGS", R: String(state.fpln.length) };
+        rows[1] = { Ll: "DISPATCH", L: state.dispatchSource || "SIMBRIEF", Lc: "cyan", Rl: "SB USER", R: state.simbriefUser || "--------", Rc: "cyan" };
+        rows[2] = { Ll: "<SELECT DISPATCH", L: "", Lc: "cyan", Rl: "SET USER>", R: "", Rc: "cyan" };
+        rows[3] = { Ll: "FP SOURCE", L: state.fplnSource, Rl: "LEGS", R: String(state.fpln.length) };
+        rows[4] = { Ll: "<EXEC DISPATCH", L: "", Lc: "cyan", Rl: "STATUS", R: "READY", Rc: "green" };
         rows[5] = { Ll: "", L: "<RETURN", Rl: "", R: "" };
         break;
 
@@ -1624,7 +1625,7 @@
         position: relative;
         z-index: 1;
       }
-      /* 12 rows = 6 × (label + data). Labels slightly shorter than data rows. */
+      /* 13 horizontal rows total: title plus 6 label/data pairs; scratchpad is separate. */
       #geofs-mcdu-panel .mcdu-rows {
         position: relative;
         z-index: 1;
@@ -2066,26 +2067,6 @@
       return;
     }
 
-    if (state.page === "INIT" && key === "2R") {
-      if (sp && !isClr) { importFromSimBrief(sp); takeScratch(); }
-      else importFromSimBrief();
-      return;
-    }
-    if (state.page === "INIT" && key === "3R") {
-      const ok = syncFromGeofsFlightPlan(false);
-      if (ok) setMessage("GEOFS FP IMPORTED");
-      return;
-    }
-    if (state.page === "INIT" && state.initPage === "B" && key === "6L") {
-      importFromRandomJobs(true);
-      return;
-    }
-    if (state.page === "INIT" && state.initPage === "B" && key === "6R") {
-      const ok = syncFromGeofsFlightPlan(false);
-      if (ok) setMessage("GEOFS FP IMPORTED");
-      return;
-    }
-
     if (state.page === "INIT" && state.initPage === "B") {
       const map = { "1L": ["zfw", "zfwcg"], "1R": ["block"], "2R": ["taxi"], "3L": ["trip"], "3R": ["routeRsv"], "4L": ["final"], "4R": ["minDest"], "5L": ["altn"], "5R": ["extra"] };
       const fields = map[key];
@@ -2131,13 +2112,13 @@
         else if (sp) { state.altn = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4); takeScratch(); }
         renderScreen(); return;
       }
-      if (key === "2R") { setMessage("INIT REQUEST"); return; }
+      if (key === "2R") { setMessage("INIT REQUEST*"); return; }
       if (key === "3L") {
         if (isClr) { state.fltNbr = "------"; state.scratchpad = ""; }
         else if (sp) { state.fltNbr = sp.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); takeScratch(); }
         renderScreen(); return;
       }
-      if (key === "3R") { setMessage("WIND/TEMP PAGE"); return; }
+      if (key === "3R") { setMessage("WIND REQUEST*"); return; }
       if (key === "4L") {
         if (isClr) { state.costIndex = "---"; state.scratchpad = ""; }
         else if (sp) { const n = parseInt(sp, 10); if (Number.isFinite(n) && n >= 0 && n <= 999) { state.costIndex = String(n); takeScratch(); } else setMessage("FORMAT ERROR"); }
@@ -2343,23 +2324,41 @@
     }
 
     if (state.page === "DATA") {
-
-      if (key === "2L") { importFromRandomJobs(true); return; }
-      if (key === "2R") {
-        if (sp && !isClr) { importFromSimBrief(sp); takeScratch(); }
-        else importFromSimBrief();
+      if (key === "1L") {
+        const choices = ["SIMBRIEF", "GEOFS", "RANDOM JOBS"];
+        const typed = sp.toUpperCase().replace(/[^A-Z ]/g, "").trim();
+        if (!isClr && typed) {
+          const match = choices.find(x => x === typed || x.startsWith(typed));
+          if (!match) { setMessage("USE SIMBRIEF/GEOFS/RJ"); return; }
+          state.dispatchSource = match;
+          try { localStorage.setItem("geofsMcduDispatchSource", match); } catch (_) {}
+          takeScratch();
+        } else {
+          const index = choices.indexOf(state.dispatchSource);
+          state.dispatchSource = choices[(index + 1) % choices.length];
+          try { localStorage.setItem("geofsMcduDispatchSource", state.dispatchSource); } catch (_) {}
+          if (isClr) state.scratchpad = "";
+        }
+        renderScreen();
         return;
       }
-      if (key === "3L") { syncFromGeofsFlightPlan(false); return; }
-      if (key === "3R") {
+      if (key === "2R") {
         if (sp && !isClr) {
-          state.simbriefUser = sp.trim();
+          state.simbriefUser = sp.trim().slice(0, 32);
           try { localStorage.setItem("geofsMcduSimbriefUser", state.simbriefUser); } catch (_) {}
           takeScratch();
           setMessage("SB USER SET");
         } else {
-          setMessage(state.simbriefUser ? state.simbriefUser : "NO SB USER");
+          setMessage(state.simbriefUser ? "SB " + state.simbriefUser : "ENTER SB USER");
         }
+        return;
+      }
+      if (key === "4L") {
+        if (state.dispatchSource === "SIMBRIEF") importFromSimBrief();
+        else if (state.dispatchSource === "GEOFS") {
+          const ok = syncFromGeofsFlightPlan(false);
+          setMessage(ok ? "GEOFS FP LOADED" : "NO GEOFS FP");
+        } else if (state.dispatchSource === "RANDOM JOBS") importFromRandomJobs(true);
         return;
       }
       if (key === "6L") { state.page = "MCDU MENU"; return; }
